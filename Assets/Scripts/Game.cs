@@ -433,7 +433,6 @@ public class Game : MonoBehaviour
                 cdB = .45f;
                 var go = Models.Prim(PrimitiveType.Sphere, null, Vector3.zero, new Vector3(.22f, .22f, .38f), new Color(.08f, .08f, .08f), default(Vector3), false);
                 bombs.Add(new BombE { l = pl, f = pf + .3f, alt = alt, vz = 0, df = sc + 1.2f, go = go, sh = Models.Disc(.3f) });
-                Sfx.Play("bomb", .7f);
             }
         }
 

@@ -86,7 +86,6 @@ public static class Sfx
         clips["gun0"] = Make("gun0", .1f, Gun(170, 70f, .8f));
         clips["gun1"] = Make("gun1", .1f, Gun(210, 85f, .75f));
         clips["gun2"] = Make("gun2", .1f, Gun(140, 60f, .85f));
-        clips["bomb"] = Make("bomb", .55f, Sweep(520, 90, "sine", .6f));
         clips["boom"] = Make("boom", .8f, Boom(2.4f, .22f, .01f));
         clips["small"] = Make("small", .4f, Boom(2.0f, .3f, .02f));
         clips["hit"] = Make("hit", .25f, Boom(1.8f, .4f, .05f));
