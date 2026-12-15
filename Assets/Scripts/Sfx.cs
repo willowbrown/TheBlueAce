@@ -7,6 +7,7 @@ public static class Sfx
 {
     public static bool Muted;
     static AudioSource src, eng, gunSrc;
+    static GameObject host;
     static readonly Dictionary<string, AudioClip> clips = new Dictionary<string, AudioClip>();
     static System.Random rng = new System.Random(1);
 
@@ -61,6 +62,21 @@ public static class Sfx
         };
     }
 
+    // A falling bomb: a thin whistle whose pitch drops and loudness grows as it comes down.
+    static Func<float, float, float> Whistle()
+    {
+        float ph = 0, prev = 0;
+        return (t, p) =>
+        {
+            float f = (2300f - 1350f * Mathf.Pow(p, .8f)) * (1f + .02f * Mathf.Sin(t * 38f));
+            ph += f / 44100f;
+            float tone = Mathf.Sin(ph * Mathf.PI * 2f) + .22f * Mathf.Sin(ph * Mathf.PI * 4f);
+            float n = Noise(); float hiss = (n - prev) * .5f; prev = n;
+            float env = Mathf.Clamp01(t / .03f) * (.2f + .8f * p) * (p > .96f ? (1f - p) / .04f : 1f);
+            return (tone * .35f + hiss * .12f) * env;
+        };
+    }
+
     static Func<float, float, float> Boom(float vol, float c0, float c1)
     {
         float lp = 0;
@@ -72,8 +88,9 @@ public static class Sfx
         };
     }
 
-    public static void Init(GameObject host)
+    public static void Init(GameObject hostObj)
     {
+        host = hostObj;
         src = host.AddComponent<AudioSource>();
         src.spatialBlend = 0;
         gunSrc = host.AddComponent<AudioSource>();   // separate so per-round pitch changes do not bend other sounds
@@ -86,6 +103,7 @@ public static class Sfx
         clips["gun0"] = Make("gun0", .1f, Gun(170, 70f, .8f));
         clips["gun1"] = Make("gun1", .1f, Gun(210, 85f, .75f));
         clips["gun2"] = Make("gun2", .1f, Gun(140, 60f, .85f));
+        clips["whistle"] = Make("whistle", 1.2f, Whistle());
         clips["boom"] = Make("boom", .8f, Boom(2.4f, .22f, .01f));
         clips["small"] = Make("small", .4f, Boom(2.0f, .3f, .02f));
         clips["hit"] = Make("hit", .25f, Boom(1.8f, .4f, .05f));
@@ -107,6 +125,20 @@ public static class Sfx
             return;
         }
         if (clips.TryGetValue(n, out c)) src.PlayOneShot(c, vol);
+    }
+
+    /// <summary>Falling-bomb whistle, stretched so it lasts about as long as the fall (seconds).</summary>
+    public static void BombWhistle(float fall)
+    {
+        AudioClip c;
+        if (Muted || host == null || !clips.TryGetValue("whistle", out c)) return;
+        fall = Mathf.Clamp(fall, .25f, 2.5f);
+        var g = new GameObject("Whistle");
+        g.transform.SetParent(host.transform, false);
+        var a = g.AddComponent<AudioSource>();
+        a.spatialBlend = 0; a.clip = c; a.volume = .5f; a.pitch = c.length / fall;
+        a.Play();
+        UnityEngine.Object.Destroy(g, fall + .2f);
     }
 
     public static void StartEngine() { if (!Muted && eng != null && !eng.isPlaying) eng.Play(); }
