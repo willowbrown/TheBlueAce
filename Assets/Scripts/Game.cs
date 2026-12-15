@@ -6,15 +6,13 @@ using UnityEngine.Rendering;
 /// THE BLUE ACE - the whole game. Created automatically by Bootstrap when you press Play.
 ///
 /// Coordinates: ground position is (l, f) = (x, z) in tile units, altitude is world Y.
-/// The camera is an orthographic 2:1 isometric camera. The plane is steered in "screen space"
-/// (px, py on a virtual 320x176 screen), exactly like the original game.
+/// A true 3D perspective chase camera follows the plane. The stick moves the plane left/right and
+/// forward/back along the scrolling world; climb and dive change altitude.
 /// </summary>
 public class Game : MonoBehaviour
 {
     enum St { Title, Play, Over }
 
-    // ---- virtual screen used for steering -----------------------------------
-    const float OX = 160, OY = 88;
 
     // ---- entity types ----------------------------------------------------------
     class Enemy { public float l, f, alt, vf, cd; public bool dead; public GameObject go, sh; }
@@ -37,7 +35,7 @@ public class Game : MonoBehaviour
     // player
     Models.PlaneModel plane;
     GameObject pShadow;
-    float px, py, alt, pl, pf;
+    float pd = 6, alt, pl, pf, camX, camAlt, bankS, pitchS, yawS;
     bool alive = true, landed = true;
     float inv, deadT, cdG, cdB;
     int lives = 3, score, hi, nextLife = 5000;
@@ -58,12 +56,14 @@ public class Game : MonoBehaviour
     readonly Dictionary<int, List<Obj>> objChunks = new Dictionary<int, List<Obj>>();
     readonly Dictionary<long, TChunk> terrain = new Dictionary<long, TChunk>();
 
+    static readonly Color Sky = new Color(.52f, .74f, .95f);
+
     // ------------------------------------------------------------------------------------
     void Awake()
     {
         Application.targetFrameRate = 60;
         QualitySettings.vSyncCount = 1;
-        QualitySettings.shadowDistance = 70;
+        QualitySettings.shadowDistance = 80;
         Models.Init();
         Sfx.Init(gameObject);
         Controls.Load();
@@ -77,14 +77,18 @@ public class Game : MonoBehaviour
         cam = cg.AddComponent<Camera>();
         cg.AddComponent<AudioListener>();
         cg.tag = "MainCamera";
-        cam.orthographic = true;
-        cam.orthographicSize = 7.78f;                 // 11.3 px per tile at the virtual 320x176 resolution
-        cam.nearClipPlane = .1f;
-        cam.farClipPlane = 250f;
+        cam.orthographic = false;                     // true 3D perspective chase camera
+        cam.fieldOfView = 62f;
+        cam.nearClipPlane = .2f;
+        cam.farClipPlane = 220f;
         cam.clearFlags = CameraClearFlags.SolidColor;
-        cam.backgroundColor = Color.black;
+        cam.backgroundColor = Sky;
         cam.rect = new Rect(0, .12f, 1, .88f);        // bottom 12% is the HUD
-        cam.transform.rotation = Quaternion.Euler(30, -45, 0);
+        RenderSettings.fog = true;
+        RenderSettings.fogMode = FogMode.Linear;
+        RenderSettings.fogColor = Sky;
+        RenderSettings.fogStartDistance = 38f;
+        RenderSettings.fogEndDistance = 82f;
 
         var lg = new GameObject("Sun");
         sun = lg.AddComponent<Light>();
@@ -135,10 +139,14 @@ public class Game : MonoBehaviour
         {
             // autopilot: take off, hold a low altitude, weave about, strafe and bomb
             lives = 3; hp = 100; fuel = 100;
-            Controls.Alt = shotT < 1.8f ? 1f : (alt < 2.4f ? 1f : (alt > 3.0f ? -1f : 0f));
+            Enemy tgt = null;
+            foreach (var e in enemies) if (!e.dead && e.f > pf + 1 && (tgt == null || e.f < tgt.f)) tgt = e;
+            float wantAlt = tgt != null ? tgt.alt : 2.7f;
+            Controls.Alt = shotT < 1.8f ? 1f : (alt < wantAlt - .15f ? 1f : (alt > wantAlt + .15f ? -1f : 0f));
             if (shotT >= 1.8f)
             {
-                Controls.Move = new Vector2(Mathf.Sin(shotT * .5f) * .35f, Mathf.Cos(shotT * .4f) * .25f);
+                float mx = tgt != null ? Mathf.Clamp((tgt.l - pl) * .6f, -1f, 1f) : Mathf.Sin(shotT * .5f) * .4f;
+                Controls.Move = new Vector2(mx, Mathf.Cos(shotT * .4f) * .2f);
                 Controls.Fire = true;
                 Controls.Bomb = ((int)(shotT * 1.3f)) % 2 == 0;
             }
@@ -176,9 +184,9 @@ public class Game : MonoBehaviour
         cf = World.F0;
         score = 0; lives = 3; fuel = 100; hp = 100; nextLife = 5000;
         spawnT = 5; lastStage = 1; stage = 1; diff = 1; sc = 2.8f;
-        px = OX + 8 * 10; py = OY + 4 * 10;   // centre of the start runway (l = 10, f = camera)
+        pl = 10; pd = 0; pf = cf;             // centre of the start runway
         alt = 0; landed = true; alive = true; inv = 0; deadT = 0; paused = false;
-        float l, f; ToLF(px, py, out l, out f); pl = l; pf = f;
+        camX = pl; camAlt = alt; bankS = pitchS = yawS = 0;
     }
 
     void StartGame()
@@ -187,13 +195,6 @@ public class Game : MonoBehaviour
         state = St.Play;
         Sfx.StartEngine();
         Say("TAKE OFF!  CLIMB WITH A OR RB", 4f);
-    }
-
-    void ToLF(float sx, float sy, out float l, out float f)
-    {
-        float b = (sx - OX) / 8f, a = (sy - OY) / 4f;
-        l = (a + b) / 2f;
-        f = cf + (b - a) / 2f;
     }
 
     void Say(string s, float t = 2.2f) { msgS = s; msgT = t; }
@@ -276,7 +277,7 @@ public class Game : MonoBehaviour
             b.f += b.df * dt; b.life -= dt;
             foreach (var e in enemies)
             {
-                if (!e.dead && Mathf.Abs(b.l - e.l) < 1f && Mathf.Abs(b.f - e.f) < 1.3f && Mathf.Abs(b.alt - e.alt) < .75f)
+                if (!e.dead && Mathf.Abs(b.l - e.l) < 1f && Mathf.Abs(b.f - e.f) < 1.5f && Mathf.Abs(b.alt - e.alt) < 1.0f)
                 {
                     e.dead = true; b.life = 0;
                     AddExpl(e.l, e.f, e.alt, 1.5f, .7f); Sfx.Play("boom"); AddScore(200, e.l, e.f, e.alt);
@@ -321,10 +322,9 @@ public class Game : MonoBehaviour
             int n = diff > 2.2f && Random.value < .4f ? 2 : 1;
             for (int i = 0; i < n; i++)
             {
-                float ealt = 1f + Random.value * 4.2f, sx, sy;
-                if (Random.value < .5f) { sx = 338; sy = 30 + Random.value * 100; }
-                else { sx = 170 + Random.value * 160; sy = ealt * 8f - 14; }
-                float l, f; ToLF(sx + i * 18, sy - i * 9, out l, out f);
+                float ealt = 1f + Random.value * 4.2f;
+                float l = Mathf.Clamp(pl + (Random.value - .5f) * 30f, -22f, 22f) + i * 3.5f;
+                float f = pf + 46f + i * 3f;
                 var m = Models.Plane(Models.Hex("#9A6759"), Models.Hex("#68372B"), Models.Hex("#B8C76F"), true);
                 enemies.Add(new Enemy { l = l, f = f, alt = ealt, vf = -(5 + diff * .4f), cd = 1 + Random.value * 1.5f, go = m.root, sh = m.shadow });
             }
@@ -347,7 +347,7 @@ public class Game : MonoBehaviour
             {
                 e.dead = true; AddExpl(e.l, e.f, e.alt, 1.5f, .7f); Sfx.Play("boom"); Hurt(55);
             }
-            if (e.f < cf - 26) e.dead = true;
+            if (e.f < pf - 14) e.dead = true;
         }
         ReapEnemies();
 
@@ -357,11 +357,11 @@ public class Game : MonoBehaviour
             foreach (var o in ao)
             {
                 if (o.d.t != ObjType.AA || !o.alive) continue;
-                float dx = o.d.f - cf;
-                if (dx < -4 || dx > 22) continue;
+                float dx = o.d.f - pf;
+                if (dx < -4 || dx > 30) continue;
                 o.cd -= dt;
                 float D = Mathf.Sqrt((pl - o.d.l) * (pl - o.d.l) + (pf - o.d.f) * (pf - o.d.f));
-                if (o.cd <= 0 && D > 3 && D < 22)
+                if (o.cd <= 0 && D > 3 && D < 28)
                 {
                     o.cd = Mathf.Max(.9f, 2.4f - diff * .3f) + Random.value * 1.2f;
                     float sp = 8.5f, t = D / sp, tf = pf + sc * t;
@@ -387,12 +387,12 @@ public class Game : MonoBehaviour
     void UpdatePlayer(float dt)
     {
         inv = Mathf.Max(0, inv - dt); cdG -= dt; cdB -= dt;
-        px = Mathf.Clamp(px + Controls.Move.x * 95f * dt, 14, 306);
-        py = Mathf.Clamp(py - Controls.Move.y * 60f * dt, 64, 166);
+        pl = Mathf.Clamp(pl + Controls.Move.x * 9f * dt, -24f, 24f);          // left / right
+        pd = Mathf.Clamp(pd + Controls.Move.y * 6f * dt, 0f, 12f);            // speed up / fall back along the world
         if (fuel <= 0 && !landed) alt -= 2.5f * dt;
         else alt += Controls.Alt * 4.5f * dt;
         alt = Mathf.Min(alt, 5.8f);
-        ToLF(px, py, out pl, out pf);
+        pf = cf + pd;
         bool rw = World.InRunway(Mathf.RoundToInt(pl), Mathf.RoundToInt(pf));
 
         if (alt <= 0)
@@ -423,7 +423,7 @@ public class Game : MonoBehaviour
             if (Controls.Fire && cdG <= 0)
             {
                 cdG = .11f;
-                bullets.Add(new Bul { l = pl, f = pf + .6f, alt = alt + .12f, df = 16, life = .75f, go = Bullet(Models.Hex("#FFFF99"), .16f) });
+                bullets.Add(new Bul { l = pl, f = pf + .6f, alt = alt + .12f, df = 24, life = .85f, go = Bullet(Models.Hex("#FFFF99"), .16f) });
                 Sfx.Play("gun", .5f);
             }
             if (Controls.Bomb && cdB <= 0)
@@ -445,15 +445,12 @@ public class Game : MonoBehaviour
 
     void Respawn()
     {
-        px = OX; py = 125; alt = 3.7f; landed = false; alive = true; inv = 3; hp = 100;
+        pl = Mathf.Clamp(pl, -12f, 12f); pd = 5f; pf = cf + pd; alt = 3.7f; landed = false; alive = true; inv = 3; hp = 100;
         fuel = Mathf.Max(fuel, 60);
         foreach (var b in ebul) Destroy(b.go);
         ebul.Clear();
         foreach (var e in enemies)
-        {
-            float sx = OX + (e.l + e.f - cf) * 8, sy = OY + (e.l - e.f + cf) * 4;
-            if (sx > 40 && sx < 280 && sy > 40 && sy < 170) e.dead = true;
-        }
+            if (Mathf.Abs(e.l - pl) < 16f && e.f > pf - 8f && e.f < pf + 26f) e.dead = true;
         ReapEnemies();
         Sfx.StartEngine();
     }
@@ -569,9 +566,9 @@ public class Game : MonoBehaviour
     void EnsureWorld()
     {
         // terrain: 32x32-tile textured quads
-        int z0 = Mathf.FloorToInt((cf - 45) / 32f), z1 = Mathf.FloorToInt((cf + 55) / 32f);
+        int z0 = Mathf.FloorToInt((cf - 24) / 32f), z1 = Mathf.FloorToInt((cf + 100) / 32f);
         for (int cz = z0; cz <= z1; cz++)
-            for (int cx = -2; cx <= 1; cx++)
+            for (int cx = -3; cx <= 2; cx++)
             {
                 long key = ((long)cx << 32) ^ (uint)cz;
                 if (!terrain.ContainsKey(key)) terrain[key] = MakeTerrain(cx, cz);
@@ -590,7 +587,7 @@ public class Game : MonoBehaviour
         }
 
         // objects: chunks of 16 tiles
-        int k0 = Mathf.FloorToInt((cf - 30) / 16f), k1 = Mathf.FloorToInt((cf + 42) / 16f);
+        int k0 = Mathf.FloorToInt((cf - 30) / 16f), k1 = Mathf.FloorToInt((cf + 88) / 16f);
         for (int k = k0; k <= k1; k++)
             if (!objChunks.ContainsKey(k))
             {
@@ -622,9 +619,9 @@ public class Game : MonoBehaviour
                     for (int x = 0; x < T8; x++)
                         px[(j * T8 + y) * S + i * T8 + x] = World.Pix(t, x, y);
             }
-        var tex = new Texture2D(S, S, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+        var tex = new Texture2D(S, S, TextureFormat.RGBA32, true) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, anisoLevel = 4 };
         tex.SetPixels32(px);
-        tex.Apply(false, true);
+        tex.Apply(true, true);
         var go = new GameObject("Terrain " + cx + "," + cz);
         go.AddComponent<MeshFilter>().sharedMesh = Models.Quad();
         var mr = go.AddComponent<MeshRenderer>();
@@ -651,20 +648,33 @@ public class Game : MonoBehaviour
     // ------------------------------------------------------------------------------------
     void Sync()
     {
-        // camera follows the scroll position
-        cam.transform.position = new Vector3(0, 0, cf) - cam.transform.forward * 80f;
-
+        float sdt = Mathf.Min(Time.unscaledDeltaTime, .05f);
         bool show = state == St.Play ? alive : state == St.Title;
-        if (state == St.Title) { px = 200; py = 120; alt = 3.2f + Mathf.Sin(T * 2f) * .25f; }
-        ToLF(px, py, out pl, out pf);
+        if (state == St.Title) { pl = 6f + Mathf.Sin(T * .5f) * 5f; pd = 6f; alt = 3.2f + Mathf.Sin(T * 2f) * .25f; }
+        pf = cf + pd;
+
+        // chase camera: behind and above the plane, looking down the field
+        float k = 1f - Mathf.Exp(-4f * sdt);
+        camX = Mathf.Lerp(camX, pl * .9f, k);
+        camAlt = Mathf.Lerp(camAlt, alt, k);
+        var cpos = new Vector3(camX, 2.3f + camAlt * .65f, pf - 6.5f);
+        var look = new Vector3(Mathf.Lerp(camX, pl, .5f), camAlt * .35f, pf + 9f);
+        cam.transform.position = cpos;
+        cam.transform.rotation = Quaternion.LookRotation(look - cpos, Vector3.up);
+
         bool vis = show && (inv <= 0 || ((int)(T * 14)) % 2 == 0);
         plane.root.SetActive(vis);
         pShadow.SetActive(show);
         if (show)
         {
-            float bank = state == St.Play ? -Controls.Move.x * 18f : 0;
+            bool play = state == St.Play;
+            float tb = play ? -Controls.Move.x * 32f : -Mathf.Cos(T * .5f) * 12f;
+            float tp = play && !landed ? -Controls.Alt * 14f : 0f;
+            float ty = play ? Controls.Move.x * 10f : Mathf.Cos(T * .5f) * 8f;
+            float ks = 1f - Mathf.Exp(-7f * sdt);
+            bankS = Mathf.Lerp(bankS, tb, ks); pitchS = Mathf.Lerp(pitchS, tp, ks); yawS = Mathf.Lerp(yawS, ty, ks);
             plane.root.transform.position = new Vector3(pl, alt + .3f, pf);
-            plane.root.transform.rotation = Quaternion.Euler(0, 0, bank);
+            plane.root.transform.rotation = Quaternion.Euler(pitchS, yawS, bankS);
             pShadow.transform.position = new Vector3(pl, 0, pf);
             plane.prop.localRotation = Quaternion.Euler(0, 0, T * 1500f);
         }
@@ -767,9 +777,9 @@ public class Game : MonoBehaviour
         Ui.Box(new Rect(0, 30, Ui.W, hy - 60), new Color(.21f, .16f, .47f, .66f));
         Ui.TextC("THE BLUE ACE", 52, 110, Ui.White);
         Ui.Box(new Rect(Ui.W * .5f - 360, 180, 720, 3), Ui.LBlue);
-        Ui.TextC("AN ISOMETRIC SKY-HIGH HOMAGE TO THE C64 CLASSIC", 192, 20, Ui.Cyan);
-        string[] kb = { "KEYBOARD", "ARROWS  MOVE", "A / Z  CLIMB / DIVE", "SPACE  GUN", "B OR X  BOMBS", "P PAUSE   M MUTE" };
-        string[] pad = { "CONTROLLER", "LEFT STICK  MOVE", "RB / LB  CLIMB / DIVE", "A  GUN", "X  BOMBS", "START  PAUSE" };
+        Ui.TextC("A 3D SKY-HIGH HOMAGE TO THE C64 CLASSIC", 192, 20, Ui.Cyan);
+        string[] kb = { "KEYBOARD", "ARROWS  STEER / SPEED", "A / Z  CLIMB / DIVE", "SPACE  GUN", "B OR X  BOMBS", "P PAUSE   M MUTE" };
+        string[] pad = { "CONTROLLER", "LEFT STICK  STEER / SPEED", "RB / LB  CLIMB / DIVE", "A  GUN", "X  BOMBS", "START  PAUSE" };
         for (int i = 0; i < kb.Length; i++)
         {
             Ui.Text(kb[i], Ui.W * .5f - 340, 236 + i * 28, i == 0 ? 20 : 18, i == 0 ? Ui.Yellow : Ui.White);

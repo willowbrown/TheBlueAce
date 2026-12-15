@@ -100,7 +100,7 @@ public static class Models
         var m = new PlaneModel();
         var holder = Empty(enemy ? "EnemyPlane" : "Plane");
         var root = Empty("Model", holder.transform);
-        float s = .85f;
+        float s = .6f;
         root.transform.localScale = Vector3.one * s;
         if (enemy) root.transform.localRotation = Quaternion.Euler(0, 180, 0);
         var t = root.transform;

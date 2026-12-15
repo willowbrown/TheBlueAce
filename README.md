@@ -1,8 +1,8 @@
 # The Blue Ace  (Unity 3D)
 
-An isometric biplane shoot-'em-up in the style of the C64 classic *Blue Max*, drawn entirely in 3D:
+A biplane shoot-'em-up in the style of the C64 classic *Blue Max*, flown in true 3D from a chase camera:
 low-poly planes, buildings, tanks and ships built from Unity primitives over a dithered, point-filtered
-terrain, seen through an orthographic 2:1 isometric camera. No art or audio assets are needed -
+terrain, with a perspective horizon and fog. No art or audio assets are needed -
 models, textures and sound effects are all generated from code.
 
 ## Open it
