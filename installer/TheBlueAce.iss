@@ -23,6 +23,7 @@ AppUpdatesURL=https://github.com/willowbrown/TheBlueAce/releases
 VersionInfoVersion={#AppVersion}
 DefaultDirName={autopf}\The Blue Ace
 DefaultGroupName=The Blue Ace
+SetupIconFile=TheBlueAce.ico
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog

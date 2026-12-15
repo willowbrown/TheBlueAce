@@ -66,7 +66,31 @@ public static class ProjectSetup
         PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
         PlayerSettings.resizableWindow = true;
         PlayerSettings.runInBackground = false;
+        SetAppIcon();
         EnsureShaders();
+    }
+
+    /// <summary>Uses Assets/Icons/BlueAceIcon.png (made by tools/make-icon.ps1) as the game's icon instead of Unity's default.</summary>
+    static void SetAppIcon()
+    {
+        const string path = "Assets/Icons/BlueAceIcon.png";
+        if (!File.Exists(path)) return;
+        AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
+        var ti = AssetImporter.GetAtPath(path) as TextureImporter;
+        if (ti != null)
+        {
+            ti.textureType = TextureImporterType.Default;
+            ti.npotScale = TextureImporterNPOTScale.None;
+            ti.mipmapEnabled = false;
+            ti.alphaIsTransparency = true;
+            ti.textureCompression = TextureImporterCompression.Uncompressed;
+            ti.isReadable = true;
+            ti.SaveAndReimport();
+        }
+        var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        if (tex == null) return;
+        PlayerSettings.SetIcons(UnityEditor.Build.NamedBuildTarget.Unknown, new[] { tex }, IconKind.Application);   // default icon for every platform
+        PlayerSettings.SetIcons(UnityEditor.Build.NamedBuildTarget.Standalone, new[] { tex }, IconKind.Application);
     }
 
     /// <summary>
