@@ -54,6 +54,7 @@ public static class Models
     /// <summary>A fresh, matte material that can glow (emission) - used by explosion particles.</summary>
     public static Material Glow(Color c, bool emissive)
     {
+        if (emissive) { var us = Shader.Find("Unlit/Color"); if (us != null) return new Material(us) { color = c }; }
         var m = NewMat(c, null);
         if (m.HasProperty("_EmissionColor"))
         {
@@ -61,6 +62,50 @@ public static class Models
             m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
             m.SetColor("_EmissionColor", emissive ? c : Color.black);
         }
+        return m;
+    }
+
+    static Texture2D puffTex;
+    /// <summary>Soft, noisy round blob used for fire and smoke sprites (generated, no asset needed).</summary>
+    public static Texture2D PuffTex()
+    {
+        if (puffTex != null) return puffTex;
+        const int N = 64;
+        var px = new Color32[N * N];
+        var rnd = new System.Random(7);
+        var g = new float[14, 14];
+        for (int j = 0; j < 14; j++) for (int i = 0; i < 14; i++) g[i, j] = (float)rnd.NextDouble();
+        for (int y = 0; y < N; y++)
+            for (int x = 0; x < N; x++)
+            {
+                float dx = (x + .5f) / N * 2f - 1f, dy = (y + .5f) / N * 2f - 1f;
+                float r = Mathf.Sqrt(dx * dx + dy * dy);
+                float nz = 0, amp = .5f;
+                for (int o = 0; o < 3; o++)
+                {
+                    float fx = (x + .5f) / N * (3 << o), fy = (y + .5f) / N * (3 << o);
+                    int ix = (int)fx, iy = (int)fy; float tx = fx - ix, ty = fy - iy;
+                    float a = Mathf.Lerp(g[ix, iy], g[ix + 1, iy], tx), b = Mathf.Lerp(g[ix, iy + 1], g[ix + 1, iy + 1], tx);
+                    nz += Mathf.Lerp(a, b, ty) * amp; amp *= .5f;
+                }
+                float edge = Mathf.Clamp01(1f - r);
+                float v = Mathf.Clamp01(edge * (.55f + nz * 1.1f)) ;
+                v = v * v * (3f - 2f * v);
+                byte c = (byte)(v * 255f);
+                px[y * N + x] = new Color32(c, c, c, c);
+            }
+        puffTex = new Texture2D(N, N, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+        puffTex.SetPixels32(px); puffTex.Apply(false, true);
+        return puffTex;
+    }
+
+    /// <summary>Material for a camera-facing fire (additive) or smoke (alpha-blended) sprite.</summary>
+    public static Material Puff(bool additive)
+    {
+        var sh = Shader.Find(additive ? "Legacy Shaders/Particles/Additive" : "Legacy Shaders/Particles/Alpha Blended");
+        if (sh == null) return Glow(Color.white, additive);
+        var m = new Material(sh);
+        m.mainTexture = PuffTex();
         return m;
     }
 

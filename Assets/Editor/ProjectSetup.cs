@@ -76,19 +76,26 @@ public static class ProjectSetup
     static void EnsureShaders()
     {
         var p = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        var sh = p.GetComponent<Renderer>().sharedMaterial.shader;
+        var prim = p.GetComponent<Renderer>().sharedMaterial.shader;
         Object.DestroyImmediate(p);
         var gs = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/GraphicsSettings.asset");
-        if (sh == null || gs == null || gs.Length == 0) return;
+        if (gs == null || gs.Length == 0) return;
         var so = new SerializedObject(gs[0]);
         var arr = so.FindProperty("m_AlwaysIncludedShaders");
-        for (int i = 0; i < arr.arraySize; i++)
-            if (arr.GetArrayElementAtIndex(i).objectReferenceValue == sh) return;
-        arr.arraySize++;
-        arr.GetArrayElementAtIndex(arr.arraySize - 1).objectReferenceValue = sh;
-        so.ApplyModifiedProperties();
-        AssetDatabase.SaveAssets();
-        Debug.Log("Added '" + sh.name + "' to Always Included Shaders");
+        bool changed = false;
+        foreach (var sh in new[] { prim, Shader.Find("Unlit/Color"), Shader.Find("Legacy Shaders/Particles/Additive"), Shader.Find("Legacy Shaders/Particles/Alpha Blended") })   // primitives' default shader + the unlit one used by fire
+        {
+            if (sh == null) continue;
+            bool have = false;
+            for (int i = 0; i < arr.arraySize; i++)
+                if (arr.GetArrayElementAtIndex(i).objectReferenceValue == sh) { have = true; break; }
+            if (have) continue;
+            arr.arraySize++;
+            arr.GetArrayElementAtIndex(arr.arraySize - 1).objectReferenceValue = sh;
+            changed = true;
+            Debug.Log("Added '" + sh.name + "' to Always Included Shaders");
+        }
+        if (changed) { so.ApplyModifiedProperties(); AssetDatabase.SaveAssets(); }
     }
 
     static BuildResult Build(string dir)

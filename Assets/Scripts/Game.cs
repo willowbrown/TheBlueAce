@@ -521,7 +521,7 @@ public class Game : MonoBehaviour
     {
         public int kind;                  // 0 flash, 1 fire, 2 smoke, 3 spark, 4 ring
         public Transform tr; public Material mat;
-        public Vector3 pos, vel; public float born, life, size;
+        public Vector3 pos, vel; public float born, life, size; public bool hot; public float roll, spin;
     }
 
     void AddExpl(float l, float f, float a, float r, float d)
@@ -532,14 +532,15 @@ public class Game : MonoBehaviour
         float fireLife = Mathf.Max(.5f, d * 1.5f);
 
         e.parts.Add(MakePart(0, PrimitiveType.Sphere, e.go.transform, origin, Vector3.zero, 0f, .22f + .1f * r, r * 2.8f, Color.white));
-        if (a < 1.6f)
-            e.parts.Add(MakePart(4, PrimitiveType.Cylinder, e.go.transform, new Vector3(0, -a + .05f, 0), Vector3.zero, 0f, .5f, r * 1.1f, new Color(1f, .85f, .55f)));
         int nf = 6 + Mathf.RoundToInt(r * 4f);
         for (int i = 0; i < nf; i++)
         {
             var dir = Random.onUnitSphere; dir.y = Mathf.Abs(dir.y) * .8f + .15f;
             e.parts.Add(MakePart(1, PrimitiveType.Sphere, e.go.transform, dir * r * .25f, dir * r * Random.Range(.9f, 2.6f), Random.value * .12f,
                 fireLife * Random.Range(.7f, 1.1f), r * Random.Range(.8f, 1.5f), new Color(1f, .9f, .5f)));
+            var puff = e.parts[e.parts.Count - 1];
+            var core = MakePart(1, PrimitiveType.Sphere, e.go.transform, puff.pos, puff.vel * .9f, puff.born, puff.life * .62f, puff.size * .55f, new Color(1f, .95f, .7f));
+            core.hot = true; e.parts.Add(core);
         }
         int ns = 5 + Mathf.RoundToInt(r * 3f);
         for (int i = 0; i < ns; i++)
@@ -569,15 +570,16 @@ public class Game : MonoBehaviour
 
     Part MakePart(int kind, PrimitiveType prim, Transform parent, Vector3 pos, Vector3 vel, float born, float life, float size, Color c)
     {
-        var g = GameObject.CreatePrimitive(prim);
+        bool sprite = kind == 0 || kind == 1 || kind == 2;      // flash, fire and smoke are soft camera-facing sprites
+        var g = GameObject.CreatePrimitive(sprite ? PrimitiveType.Quad : prim);
         Destroy(g.GetComponent<Collider>());
         g.transform.SetParent(parent, false);
         var rend = g.GetComponent<Renderer>();
         rend.shadowCastingMode = ShadowCastingMode.Off; rend.receiveShadows = false;
-        var m = Models.Glow(c, kind != 2);
+        var m = sprite ? Models.Puff(kind != 2) : Models.Glow(c, true);
         rend.sharedMaterial = m;
         g.transform.localScale = Vector3.zero;
-        return new Part { kind = kind, tr = g.transform, mat = m, pos = pos, vel = vel, born = born, life = life, size = size };
+        return new Part { kind = kind, tr = g.transform, mat = m, pos = pos, vel = vel, born = born, life = life, size = size, roll = Random.value * 360f, spin = (Random.value - .5f) * 80f };
     }
 
     static float Fade(float p, float from) { return p < from ? 1f : Mathf.Clamp01(1f - (p - from) / (1f - from)); }
@@ -590,37 +592,39 @@ public class Game : MonoBehaviour
             e.t += dt;
             if (e.t >= e.life) { KillExpl(e); expls.RemoveAt(i); continue; }
             e.go.transform.position = new Vector3(e.l, e.alt, e.f);
-            if (e.light) e.light.intensity = 6f * Mathf.Clamp01(1f - e.t / (e.d * 1.1f)) * Mathf.Clamp01(1f - e.t / (e.d * 1.1f));
+            if (e.light) { float q = Mathf.Clamp01(1f - e.t / (e.d * 1.1f)); e.light.intensity = 6f * q * q; }
             foreach (var p in e.parts)
             {
                 float age = e.t - p.born;
                 if (age < 0 || age > p.life) { p.tr.localScale = Vector3.zero; continue; }
                 float u = age / p.life;
-                Color c; float s; Vector3 pos;
+                Color c; float s, a = 1f; Vector3 pos;
                 switch (p.kind)
                 {
                     case 0:  // flash
-                        s = p.size * Mathf.Sqrt(u) * (1f - u);
-                        c = Color.Lerp(Color.white, new Color(1f, .85f, .4f), u);
+                        s = p.size * 1.8f * Mathf.Sqrt(u);
+                        c = Color.Lerp(new Color(1f, 1f, .9f), new Color(1f, .7f, .25f), u); a = (1f - u) * (1f - u);
                         pos = p.pos;
                         break;
                     case 4:  // shockwave ring on the ground
                         s = p.size * (.4f + u * 3.2f);
                         c = Color.Lerp(new Color(1f, .9f, .6f), new Color(.5f, .35f, .2f), u) * Fade(u, .3f);
-                        pos = p.pos;
                         p.tr.localScale = new Vector3(s, .03f, s);
-                        p.tr.localPosition = pos;
+                        p.tr.localPosition = p.pos;
                         SetGlow(p.mat, c, true);
                         continue;
-                    case 1:  // fireball: rises and cools yellow -> orange -> red -> dark
-                        s = p.size * Mathf.Lerp(.45f, 1.15f, Mathf.Sqrt(u)) * Fade(u, .55f);
-                        c = u < .35f ? Color.Lerp(new Color(1f, .95f, .6f), new Color(1f, .55f, .1f), u / .35f)
-                                     : Color.Lerp(new Color(1f, .55f, .1f), new Color(.35f, .08f, .03f), (u - .35f) / .65f);
+                    case 1:  // fire: additive sprites, white-hot -> yellow -> orange -> deep red
+                        s = p.size * 1.9f * Mathf.Lerp(.5f, 1.2f, Mathf.Sqrt(u));
+                        if (p.hot) c = Color.Lerp(new Color(1f, 1f, .85f), new Color(1f, .55f, .12f), u);
+                        else c = u < .3f ? Color.Lerp(new Color(1f, .9f, .5f), new Color(1f, .5f, .1f), u / .3f)
+                                         : Color.Lerp(new Color(1f, .5f, .1f), new Color(.45f, .08f, .02f), (u - .3f) / .7f);
+                        a = (p.hot ? 1f : .8f) * Fade(u, .35f) * (.85f + Random.value * .3f);
                         pos = p.pos + p.vel * (age * (1f - u * .5f)) + Vector3.up * (age * .6f);
                         break;
-                    case 2:  // smoke: grows, drifts up, fades out by shrinking
-                        s = p.size * Mathf.Lerp(.5f, 1.4f, Mathf.Sqrt(u)) * Fade(u, .6f);
-                        c = Color.Lerp(new Color(.1f, .09f, .09f), new Color(.32f, .31f, .3f), u);
+                    case 2:  // smoke: grows, drifts up, fades
+                        s = p.size * 1.9f * Mathf.Lerp(.5f, 1.5f, Mathf.Sqrt(u));
+                        c = Color.Lerp(new Color(.08f, .07f, .07f), new Color(.3f, .29f, .28f), u);
+                        a = .75f * Mathf.Clamp01(u * 6f) * Fade(u, .45f);
                         pos = p.pos + p.vel * (age * (1f - u * .6f)) + Vector3.up * (age * .5f);
                         break;
                     default: // spark: ballistic, drops to the ground
@@ -632,8 +636,14 @@ public class Game : MonoBehaviour
                         break;
                 }
                 p.tr.localScale = Vector3.one * Mathf.Max(0f, s);
-                p.tr.localPosition = pos;
-                SetGlow(p.mat, c, p.kind != 2);
+                p.tr.position = e.go.transform.position + pos;
+                if (p.kind <= 2)
+                {
+                    p.tr.rotation = cam.transform.rotation * Quaternion.Euler(0, 0, p.roll + p.spin * age);   // face the camera
+                    if (p.mat.HasProperty("_TintColor")) p.mat.SetColor("_TintColor", new Color(c.r * .5f, c.g * .5f, c.b * .5f, a * .5f));
+                    else p.mat.color = c * a;
+                }
+                else SetGlow(p.mat, c, true);
             }
         }
     }

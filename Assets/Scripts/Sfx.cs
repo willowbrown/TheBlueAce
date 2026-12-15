@@ -6,7 +6,7 @@ using UnityEngine;
 public static class Sfx
 {
     public static bool Muted;
-    static AudioSource src, eng;
+    static AudioSource src, eng, gunSrc;
     static readonly Dictionary<string, AudioClip> clips = new Dictionary<string, AudioClip>();
     static System.Random rng = new System.Random(1);
 
@@ -42,6 +42,25 @@ public static class Sfx
         };
     }
 
+    // A machine-gun round: a sharp high-passed noise crack, a low thump and a tiny muzzle tail.
+    static Func<float, float, float> Gun(float thumpHz, float crackDecay, float vol)
+    {
+        float prev = 0, tail = 0, ph = 0;
+        return (t, p) =>
+        {
+            float n = Noise();
+            float crack = (n - prev) * .5f * Mathf.Exp(-t * crackDecay);                 // high-passed noise
+            prev = n;
+            ph += (thumpHz * (1f - p * .5f)) / 44100f;
+            float thump = Mathf.Sin(ph * Mathf.PI * 2f) * Mathf.Exp(-t * 60f);
+            tail += (n - tail) * .08f;                                                    // soft low-passed rumble
+            float rumble = tail * Mathf.Exp(-t * 28f) * .8f;
+            float click = t < .0015f ? 1f - t / .0015f : 0f;
+            float v = crack * 1.5f + thump * .8f + rumble + click * .6f;
+            return Mathf.Clamp(v * vol, -1f, 1f);
+        };
+    }
+
     static Func<float, float, float> Boom(float vol, float c0, float c1)
     {
         float lp = 0;
@@ -57,12 +76,16 @@ public static class Sfx
     {
         src = host.AddComponent<AudioSource>();
         src.spatialBlend = 0;
+        gunSrc = host.AddComponent<AudioSource>();   // separate so per-round pitch changes do not bend other sounds
+        gunSrc.spatialBlend = 0;
         eng = host.AddComponent<AudioSource>();
         eng.spatialBlend = 0;
         eng.loop = true;
         eng.volume = .1f;
 
-        clips["gun"] = Make("gun", .06f, Sweep(900, 300, "sq", .35f));
+        clips["gun0"] = Make("gun0", .1f, Gun(170, 70f, .8f));
+        clips["gun1"] = Make("gun1", .1f, Gun(210, 85f, .75f));
+        clips["gun2"] = Make("gun2", .1f, Gun(140, 60f, .85f));
         clips["bomb"] = Make("bomb", .55f, Sweep(520, 90, "sine", .6f));
         clips["boom"] = Make("boom", .8f, Boom(2.4f, .22f, .01f));
         clips["small"] = Make("small", .4f, Boom(2.0f, .3f, .02f));
@@ -78,6 +101,12 @@ public static class Sfx
     {
         if (Muted || src == null) return;
         AudioClip c;
+        if (n == "gun")
+        {
+            gunSrc.pitch = .94f + (float)rng.NextDouble() * .12f;                                    // vary each round
+            if (clips.TryGetValue("gun" + rng.Next(3), out c)) gunSrc.PlayOneShot(c, vol);
+            return;
+        }
         if (clips.TryGetValue(n, out c)) src.PlayOneShot(c, vol);
     }
 
