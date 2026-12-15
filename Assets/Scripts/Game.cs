@@ -39,7 +39,9 @@ public class Game : MonoBehaviour
     bool alive = true, landed = true;
     float inv, deadT, cdG, cdB;
     int lives = 3, score, hi, nextLife = 5000;
-    float fuel = 100, hp = 100;
+    const int MaxAmmo = 1000, MaxBombs = 200;
+    float fuel = 100, hp = 100, ammo = MaxAmmo, bombsLeft = MaxBombs;
+    bool ready, ammoWarned, bombsWarned;
     float diff = 1, sc = 2.8f;
     int stage = 1, lastStage = 1;
     float spawnT = 5, msgT;
@@ -184,7 +186,7 @@ public class Game : MonoBehaviour
         foreach (var kv in objChunks) foreach (var o in kv.Value) Destroy(o.go);
         objChunks.Clear();
         cf = World.F0;
-        score = 0; lives = 3; fuel = 100; hp = 100; nextLife = 5000;
+        score = 0; lives = 3; fuel = 100; hp = 100; ammo = MaxAmmo; bombsLeft = MaxBombs; ready = true; nextLife = 5000;
         spawnT = 5; lastStage = 1; stage = 1; diff = 1; sc = 2.8f;
         pl = 10; pd = 0; pf = cf;             // centre of the start runway
         alt = 0; landed = true; alive = true; inv = 0; deadT = 0; paused = false;
@@ -400,7 +402,7 @@ public class Game : MonoBehaviour
         if (alt <= 0)
         {
             alt = 0;
-            if (rw) { if (!landed) { landed = true; Say("LANDED - REFUELING", 2.5f); Sfx.Play("land"); } }
+            if (rw) { if (!landed) { landed = true; Say("LANDED - REFUEL, REARM, REPAIR", 2.5f); ready = false; Sfx.Play("land"); } }
             else Crash();
         }
         else landed = false;
@@ -409,10 +411,12 @@ public class Game : MonoBehaviour
 
         if (landed)
         {
-            float was = fuel;
             fuel = Mathf.Min(100, fuel + 22 * dt);
-            hp = Mathf.Min(100, hp + 12 * dt);
-            if (was < 100 && fuel >= 100) Say("READY - TAKE OFF", 2f);
+            hp = Mathf.Min(100, hp + 30 * dt);                                  // repairs
+            ammo = Mathf.Min(MaxAmmo, ammo + 350 * dt);                          // rearm
+            bombsLeft = Mathf.Min(MaxBombs, bombsLeft + 70 * dt);
+            ammoWarned = bombsWarned = false;
+            if (!ready && fuel >= 100 && hp >= 100 && ammo >= MaxAmmo && bombsLeft >= MaxBombs) { ready = true; Say("READY - TAKE OFF", 2f); }
             lowFuelWarned = false;
         }
         else
@@ -422,15 +426,17 @@ public class Game : MonoBehaviour
             else if (fuel < 25 && !lowFuelWarned) { lowFuelWarned = true; Say("FUEL LOW", 2f); }
             if (fuel > 40) lowFuelWarned = false;
 
-            if (Controls.Fire && cdG <= 0)
+            if (Controls.Fire && cdG <= 0 && ammo < 1f && !ammoWarned) { ammoWarned = true; Say("OUT OF AMMO - LAND TO REARM", 2.5f); }
+            if (Controls.Fire && cdG <= 0 && ammo >= 1f)
             {
-                cdG = .11f;
+                cdG = .11f; ammo -= 1f;
                 bullets.Add(new Bul { l = pl, f = pf + .6f, alt = alt + .12f, df = 24, life = .85f, go = Bullet(Models.Hex("#FFFF99"), .16f) });
                 Sfx.Play("gun", 1f);
             }
-            if (Controls.Bomb && cdB <= 0)
+            if (Controls.Bomb && cdB <= 0 && bombsLeft < 1f && !bombsWarned) { bombsWarned = true; Say("OUT OF BOMBS - LAND TO REARM", 2.5f); }
+            if (Controls.Bomb && cdB <= 0 && bombsLeft >= 1f)
             {
-                cdB = .45f;
+                cdB = .45f; bombsLeft -= 1f;
                 var go = Models.Prim(PrimitiveType.Sphere, null, Vector3.zero, new Vector3(.22f, .22f, .38f), new Color(.08f, .08f, .08f), default(Vector3), false);
                 bombs.Add(new BombE { l = pl, f = pf + .3f, alt = alt, vz = 0, df = sc + 1.2f, go = go, sh = Models.Disc(.3f) });
                 Sfx.BombWhistle(Mathf.Sqrt(2f * Mathf.Max(alt, .2f) / 8.75f));
@@ -448,7 +454,7 @@ public class Game : MonoBehaviour
     void Respawn()
     {
         pl = Mathf.Clamp(pl, -12f, 12f); pd = 5f; pf = cf + pd; alt = 3.7f; landed = false; alive = true; inv = 3; hp = 100;
-        fuel = Mathf.Max(fuel, 60);
+        fuel = Mathf.Max(fuel, 60); ammo = Mathf.Max(ammo, MaxAmmo / 2); bombsLeft = Mathf.Max(bombsLeft, MaxBombs / 2);
         foreach (var b in ebul) Destroy(b.go);
         ebul.Clear();
         foreach (var e in enemies)
@@ -814,12 +820,17 @@ public class Game : MonoBehaviour
         float hy = Ui.H * .88f;
         Ui.Box(new Rect(0, hy, W, Ui.H - hy), Color.black);
         Ui.Box(new Rect(0, hy, W, 2), Ui.LBlue);
-        Ui.Text("SCORE " + score.ToString("000000"), 14, hy + 8, 20, Ui.White);
-        Ui.Text("HI " + hi.ToString("000000"), 230, hy + 8, 20, Ui.Yellow);
-        Ui.Text("STAGE " + Mathf.Max(1, state == St.Title ? 1 : stage), 400, hy + 8, 20, Ui.Cyan);
-        Ui.Text("PLANES x" + Mathf.Max(0, lives), 560, hy + 8, 20, Ui.White);
-        if (Controls.PadConnected) Ui.Text("PAD", W - 70, hy + 8, 20, Ui.LGreen);
-        if (Sfx.Muted) Ui.Text("MUTE", W - 140, hy + 8, 20, Ui.Red);
+        float kx = Mathf.Min(1f, W / 960f);
+        bool blink = ((int)(T * 4)) % 2 == 0;
+        Ui.Text("SCORE " + score.ToString("000000"), 14 * kx, hy + 8, 20, Ui.White);
+        Ui.Text("HI " + hi.ToString("000000"), 205 * kx, hy + 8, 20, Ui.Yellow);
+        Ui.Text("STAGE " + Mathf.Max(1, state == St.Title ? 1 : stage), 345 * kx, hy + 8, 20, Ui.Cyan);
+        Ui.Text("PLANES x" + Mathf.Max(0, lives), 475 * kx, hy + 8, 20, Ui.White);
+        int am = Mathf.FloorToInt(ammo), bm = Mathf.FloorToInt(bombsLeft);
+        Ui.Text("AMMO " + am, 610 * kx, hy + 8, 20, am < 100 && blink ? Ui.Red : Ui.LGreen);
+        Ui.Text("BOMBS " + bm, 770 * kx, hy + 8, 20, bm < 20 && blink ? Ui.Red : Ui.LGreen);
+        if (Controls.PadConnected) Ui.Text("PAD", W - 70, hy + 42, 20, Ui.LGreen);
+        if (Sfx.Muted) Ui.Text("MUTE", W - 140, hy + 42, 20, Ui.Red);
         Bar(14, hy + 42, 52, "FUEL", fuel / 100f, fuel < 25 && ((int)(T * 4)) % 2 == 0 ? Ui.Red : Ui.Yellow);
         Bar(280, hy + 42, 96, "DAMAGE", (100 - hp) / 100f, hp < 30 && ((int)(T * 4)) % 2 == 0 ? Ui.White : Ui.Red);
         Bar(560, hy + 42, 40, "ALT", alt / 5.8f, Ui.Cyan);
@@ -885,7 +896,7 @@ public class Game : MonoBehaviour
             Ui.Text(kb[i], Ui.W * .5f - 340, 236 + i * 28, i == 0 ? 20 : 18, i == 0 ? Ui.Yellow : Ui.White);
             Ui.Text(pad[i], Ui.W * .5f + 40, 236 + i * 28, i == 0 ? 20 : 18, i == 0 ? Ui.Yellow : Ui.LGreen);
         }
-        Ui.TextC("LAND ON AIRFIELDS TO REFUEL   FLY LOW TO STRAFE GROUND TARGETS", 414, 17, Ui.LGreen);
+        Ui.TextC("1000 ROUNDS   200 BOMBS   LAND ON AIRFIELDS TO REFUEL, REARM AND REPAIR", 414, 17, Ui.LGreen);
         if (((int)(T * 2)) % 2 == 0) Ui.TextC("PRESS SPACE OR START TO PLAY", 448, 26, Ui.Yellow);
         Ui.TextC(Controls.InputSystemActive ? "C / Y BUTTON : CONTROLLER SETUP" : "C : CONTROLS  (ENABLE INPUT SYSTEM FOR CONTROLLER)", 484, 20, Ui.Cyan);
     }
