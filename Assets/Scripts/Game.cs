@@ -96,7 +96,7 @@ public class Game : MonoBehaviour
         RenderSettings.ambientMode = AmbientMode.Flat;
         RenderSettings.ambientLight = new Color(.55f, .58f, .66f);
 
-        plane = Models.Plane(Models.Hex("#FFFFFF"), Models.Hex("#6C5EB5"), Models.Hex("#9A6759"), false);
+        plane = Models.Plane(Models.Hex("#2A56C6"), Models.Hex("#3A78F0"), Models.Hex("#E8C23A"), false);
         pShadow = plane.shadow;
         ResetGame();
         state = St.Title;
@@ -138,7 +138,7 @@ public class Game : MonoBehaviour
             Controls.Alt = shotT < 1.8f ? 1f : (alt < 2.4f ? 1f : (alt > 3.0f ? -1f : 0f));
             if (shotT >= 1.8f)
             {
-                Controls.Move = new Vector2(Mathf.Sin(shotT * .7f) * .9f, Mathf.Cos(shotT * .4f) * .5f);
+                Controls.Move = new Vector2(Mathf.Sin(shotT * .5f) * .35f, Mathf.Cos(shotT * .4f) * .25f);
                 Controls.Fire = true;
                 Controls.Bomb = ((int)(shotT * 1.3f)) % 2 == 0;
             }

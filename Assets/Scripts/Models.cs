@@ -100,24 +100,67 @@ public static class Models
         var m = new PlaneModel();
         var holder = Empty(enemy ? "EnemyPlane" : "Plane");
         var root = Empty("Model", holder.transform);
-        float s = .62f;
+        float s = .85f;
         root.transform.localScale = Vector3.one * s;
         if (enemy) root.transform.localRotation = Quaternion.Euler(0, 180, 0);
         var t = root.transform;
-        Color dark = new Color(.1f, .1f, .12f);
-        Prim(PrimitiveType.Cylinder, t, Vector3.zero, new Vector3(.38f, .75f, .38f), body, new Vector3(90, 0, 0), false);       // fuselage
-        Prim(PrimitiveType.Sphere, t, new Vector3(0, 0, .72f), new Vector3(.42f, .42f, .42f), accent, default(Vector3), false);   // engine cowl
-        Prim(PrimitiveType.Cube, t, new Vector3(0, .42f, .05f), new Vector3(2.7f, .07f, .6f), wing, default(Vector3), false);    // upper wing
-        Prim(PrimitiveType.Cube, t, new Vector3(0, -.12f, .05f), new Vector3(2.5f, .07f, .55f), wing, default(Vector3), false);  // lower wing
+        var V = new Vector3(0, 0, 0);
+        Color dark = new Color(.08f, .08f, .1f);
+        Color white = new Color(.96f, .96f, .94f);
+        Color red = new Color(.82f, .12f, .1f);
+        Color skin = new Color(.9f, .7f, .55f);
+        Color glass = new Color(.6f, .8f, .95f);
+        Color metal = new Color(.55f, .56f, .6f);
+        // fuselage: thick front, tapering to the tail
+        Prim(PrimitiveType.Cylinder, t, new Vector3(0, 0, .15f), new Vector3(.5f, .5f, .5f), body, new Vector3(90, 0, 0), false);
+        Prim(PrimitiveType.Cylinder, t, new Vector3(0, .02f, -.55f), new Vector3(.34f, .38f, .34f), body, new Vector3(90, 0, 0), false);
+        Prim(PrimitiveType.Sphere, t, new Vector3(0, .02f, -.92f), new Vector3(.2f, .2f, .3f), body, V, false);
+        Prim(PrimitiveType.Cylinder, t, new Vector3(0, 0, .15f), new Vector3(.53f, .08f, .53f), white, new Vector3(90, 0, 0), false);   // white band
+        Prim(PrimitiveType.Cylinder, t, new Vector3(0, 0, -.38f), new Vector3(.4f, .05f, .4f), white, new Vector3(90, 0, 0), false);
+        // engine cowl, spinner and exhaust
+        Prim(PrimitiveType.Cylinder, t, new Vector3(0, 0, .68f), new Vector3(.56f, .11f, .56f), accent, new Vector3(90, 0, 0), false);
+        Prim(PrimitiveType.Sphere, t, new Vector3(0, 0, .86f), new Vector3(.2f, .2f, .26f), metal, V, false);
+        for (int i = -1; i <= 1; i += 2)
+            Prim(PrimitiveType.Cylinder, t, new Vector3(i * .26f, -.02f, .5f), new Vector3(.07f, .14f, .07f), metal, new Vector3(90, 0, 0), false);
+        // wings (upper is wider and sits on struts) with white leading edges and roundels
+        Prim(PrimitiveType.Cube, t, new Vector3(0, .62f, .12f), new Vector3(3.5f, .08f, .78f), wing, V, false);
+        Prim(PrimitiveType.Cube, t, new Vector3(0, .62f, .5f), new Vector3(3.5f, .09f, .06f), white, V, false);
+        Prim(PrimitiveType.Cube, t, new Vector3(0, -.2f, .1f), new Vector3(3.1f, .08f, .7f), wing, V, false);
+        Prim(PrimitiveType.Cube, t, new Vector3(0, -.2f, .43f), new Vector3(3.1f, .09f, .06f), white, V, false);
         for (int i = -1; i <= 1; i += 2)
         {
-            Prim(PrimitiveType.Cube, t, new Vector3(i * .85f, .15f, .05f), new Vector3(.04f, .55f, .05f), dark, default(Vector3), false); // struts
-            Prim(PrimitiveType.Cylinder, t, new Vector3(i * .32f, -.38f, .25f), new Vector3(.22f, .03f, .22f), dark, new Vector3(0, 0, 90), false); // wheels
+            Prim(PrimitiveType.Cylinder, t, new Vector3(i * 1.0f, .675f, .12f), new Vector3(.52f, .01f, .52f), white, V, false);
+            Prim(PrimitiveType.Cylinder, t, new Vector3(i * 1.0f, .685f, .12f), new Vector3(.3f, .01f, .3f), red, V, false);
+            Prim(PrimitiveType.Cube, t, new Vector3(i * 1.78f, .62f, .12f), new Vector3(.05f, .1f, .8f), red, V, false);               // wing tips
+            Prim(PrimitiveType.Cube, t, new Vector3(i * 1.58f, -.2f, .1f), new Vector3(.05f, .1f, .72f), red, V, false);
+            // interplane struts, with cross wires
+            foreach (float sx in new[] { .72f, 1.4f })
+            {
+                Prim(PrimitiveType.Cube, t, new Vector3(i * sx, .21f, .3f), new Vector3(.05f, .86f, .05f), dark, V, false);
+                Prim(PrimitiveType.Cube, t, new Vector3(i * sx, .21f, -.05f), new Vector3(.05f, .86f, .05f), dark, V, false);
+            }
+            Prim(PrimitiveType.Cube, t, new Vector3(i * 1.06f, .21f, .3f), new Vector3(.02f, 1.0f, .02f), dark, new Vector3(0, 0, i * 35), false);
+            // cabane struts to fuselage
+            Prim(PrimitiveType.Cube, t, new Vector3(i * .2f, .36f, .3f), new Vector3(.04f, .55f, .04f), dark, new Vector3(0, 0, i * -18), false);
+            // landing gear
+            Prim(PrimitiveType.Cube, t, new Vector3(i * .34f, -.34f, .38f), new Vector3(.05f, .5f, .05f), dark, new Vector3(0, 0, i * 12), false);
+            Prim(PrimitiveType.Cylinder, t, new Vector3(i * .4f, -.62f, .4f), new Vector3(.38f, .05f, .38f), dark, new Vector3(0, 0, 90), false);
+            Prim(PrimitiveType.Cylinder, t, new Vector3(i * .4f, -.62f, .4f), new Vector3(.16f, .06f, .16f), metal, new Vector3(0, 0, 90), false);
         }
-        Prim(PrimitiveType.Cube, t, new Vector3(0, .02f, -.78f), new Vector3(1.0f, .05f, .32f), wing, default(Vector3), false);   // tail plane
-        Prim(PrimitiveType.Cube, t, new Vector3(0, .22f, -.78f), new Vector3(.05f, .4f, .34f), accent, default(Vector3), false);  // fin
-        Prim(PrimitiveType.Cube, t, new Vector3(0, .22f, .12f), new Vector3(.22f, .12f, .3f), dark, default(Vector3), false);     // cockpit
-        var prop = Prim(PrimitiveType.Cube, t, new Vector3(0, 0, .98f), new Vector3(.07f, .95f, .06f), dark, default(Vector3), false);
+        Prim(PrimitiveType.Cube, t, new Vector3(0, -.62f, .4f), new Vector3(.8f, .03f, .03f), dark, V, false);   // axle
+        // tail: tailplane, elevators, fin and rudder, skid
+        Prim(PrimitiveType.Cube, t, new Vector3(0, .04f, -.92f), new Vector3(1.4f, .05f, .5f), wing, V, false);
+        Prim(PrimitiveType.Cube, t, new Vector3(0, .04f, -1.18f), new Vector3(1.4f, .05f, .08f), white, V, false);
+        Prim(PrimitiveType.Cube, t, new Vector3(0, .36f, -.96f), new Vector3(.06f, .6f, .5f), accent, V, false);
+        Prim(PrimitiveType.Cube, t, new Vector3(0, .36f, -1.2f), new Vector3(.07f, .6f, .08f), white, V, false);
+        Prim(PrimitiveType.Cube, t, new Vector3(0, -.1f, -1.05f), new Vector3(.04f, .2f, .04f), dark, new Vector3(25, 0, 0), false);
+        // cockpit: dark rim, pilot with helmet and goggles, windscreen
+        Prim(PrimitiveType.Cube, t, new Vector3(0, .3f, .02f), new Vector3(.34f, .1f, .5f), dark, V, false);
+        Prim(PrimitiveType.Sphere, t, new Vector3(0, .42f, 0), new Vector3(.24f, .26f, .24f), skin, V, false);
+        Prim(PrimitiveType.Sphere, t, new Vector3(0, .47f, -.02f), new Vector3(.27f, .2f, .27f), new Color(.35f, .22f, .12f), V, false);
+        Prim(PrimitiveType.Cube, t, new Vector3(0, .43f, .11f), new Vector3(.24f, .06f, .05f), dark, V, false);
+        Prim(PrimitiveType.Cube, t, new Vector3(0, .36f, .3f), new Vector3(.3f, .12f, .03f), glass, new Vector3(-30, 0, 0), false);
+        var prop = Prim(PrimitiveType.Cube, t, new Vector3(0, 0, 1.0f), new Vector3(.09f, 1.5f, .05f), dark, V, false);
         m.prop = prop.transform;
         m.root = holder;
         m.shadow = Shadow(s);
@@ -129,9 +172,9 @@ public static class Models
     {
         var g = Empty("Shadow");
         var c = new Color(.05f, .1f, .05f);
-        Prim(PrimitiveType.Cube, g.transform, new Vector3(0, .02f, 0), new Vector3(.3f * s, .02f, 1.9f * s), c, default(Vector3), false);
-        Prim(PrimitiveType.Cube, g.transform, new Vector3(0, .02f, .05f * s), new Vector3(2.7f * s, .02f, .6f * s), c, default(Vector3), false);
-        Prim(PrimitiveType.Cube, g.transform, new Vector3(0, .02f, -.78f * s), new Vector3(1.0f * s, .02f, .3f * s), c, default(Vector3), false);
+        Prim(PrimitiveType.Cube, g.transform, new Vector3(0, .02f, 0), new Vector3(.34f * s, .02f, 2.5f * s), c, default(Vector3), false);
+        Prim(PrimitiveType.Cube, g.transform, new Vector3(0, .02f, .05f * s), new Vector3(3.3f * s, .02f, .7f * s), c, default(Vector3), false);
+        Prim(PrimitiveType.Cube, g.transform, new Vector3(0, .02f, -.95f * s), new Vector3(1.4f * s, .02f, .4f * s), c, default(Vector3), false);
         return g;
     }
 

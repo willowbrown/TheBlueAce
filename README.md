@@ -68,6 +68,7 @@ Button names are Xbox-style; on a PlayStation pad A = Cross, B = Circle, X = Squ
 
 ![Title screen](docs/screenshots/title.png)
 ![Dogfight over the river](docs/screenshots/enemy.png)
+![Flying over the river](docs/screenshots/flying.png)
 ![Controller setup page](docs/screenshots/controller-setup.png)
 
 (Captured from the game itself: `TheBlueAce.exe -blueShots <folder>` runs an autopilot that saves the screenshots and quits.)
