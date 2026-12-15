@@ -1,8 +1,10 @@
+<p align="center"><img src="Assets/Icons/BlueAceIcon.png" width="128" alt="The Blue Ace icon: a top-down blue biplane"></p>
+
 # The Blue Ace  (Unity 3D)
 
 A biplane shoot-'em-up in the style of the C64 classic *Blue Max*, flown in true 3D from a chase camera:
 low-poly planes, buildings, tanks and ships built from Unity primitives over a dithered, point-filtered
-terrain, with a perspective horizon and fog. No art or audio assets are needed -
+terrain, with a perspective horizon and fog. No art or audio assets are needed (apart from the app icon) -
 models, textures and sound effects are all generated from code.
 
 ## Goal
