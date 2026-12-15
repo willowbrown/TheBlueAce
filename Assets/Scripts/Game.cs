@@ -39,7 +39,7 @@ public class Game : MonoBehaviour
     bool alive = true, landed = true;
     float inv, deadT, cdG, cdB;
     int lives = 3, score, hi, nextLife = 5000;
-    const int MaxAmmo = 1000, MaxBombs = 200;
+    const int MaxAmmo = 3000, MaxBombs = 200;
     float fuel = 100, hp = 100, ammo = MaxAmmo, bombsLeft = MaxBombs;
     bool ready, ammoWarned, bombsWarned;
     float diff = 1, sc = 2.8f;
@@ -413,7 +413,7 @@ public class Game : MonoBehaviour
         {
             fuel = Mathf.Min(100, fuel + 22 * dt);
             hp = Mathf.Min(100, hp + 30 * dt);                                  // repairs
-            ammo = Mathf.Min(MaxAmmo, ammo + 350 * dt);                          // rearm
+            ammo = Mathf.Min(MaxAmmo, ammo + 1000 * dt);                          // rearm
             bombsLeft = Mathf.Min(MaxBombs, bombsLeft + 70 * dt);
             ammoWarned = bombsWarned = false;
             if (!ready && fuel >= 100 && hp >= 100 && ammo >= MaxAmmo && bombsLeft >= MaxBombs) { ready = true; Say("READY - TAKE OFF", 2f); }
@@ -827,7 +827,7 @@ public class Game : MonoBehaviour
         Ui.Text("STAGE " + Mathf.Max(1, state == St.Title ? 1 : stage), 345 * kx, hy + 8, 20, Ui.Cyan);
         Ui.Text("PLANES x" + Mathf.Max(0, lives), 475 * kx, hy + 8, 20, Ui.White);
         int am = Mathf.FloorToInt(ammo), bm = Mathf.FloorToInt(bombsLeft);
-        Ui.Text("AMMO " + am, 610 * kx, hy + 8, 20, am < 100 && blink ? Ui.Red : Ui.LGreen);
+        Ui.Text("AMMO " + am, 610 * kx, hy + 8, 20, am < 200 && blink ? Ui.Red : Ui.LGreen);
         Ui.Text("BOMBS " + bm, 770 * kx, hy + 8, 20, bm < 20 && blink ? Ui.Red : Ui.LGreen);
         if (Controls.PadConnected) Ui.Text("PAD", W - 70, hy + 42, 20, Ui.LGreen);
         if (Sfx.Muted) Ui.Text("MUTE", W - 140, hy + 42, 20, Ui.Red);
@@ -896,7 +896,7 @@ public class Game : MonoBehaviour
             Ui.Text(kb[i], Ui.W * .5f - 340, 236 + i * 28, i == 0 ? 20 : 18, i == 0 ? Ui.Yellow : Ui.White);
             Ui.Text(pad[i], Ui.W * .5f + 40, 236 + i * 28, i == 0 ? 20 : 18, i == 0 ? Ui.Yellow : Ui.LGreen);
         }
-        Ui.TextC("1000 ROUNDS   200 BOMBS   LAND ON AIRFIELDS TO REFUEL, REARM AND REPAIR", 414, 17, Ui.LGreen);
+        Ui.TextC("3000 ROUNDS   200 BOMBS   LAND ON AIRFIELDS TO REFUEL, REARM AND REPAIR", 414, 17, Ui.LGreen);
         if (((int)(T * 2)) % 2 == 0) Ui.TextC("PRESS SPACE OR START TO PLAY", 448, 26, Ui.Yellow);
         Ui.TextC(Controls.InputSystemActive ? "C / Y BUTTON : CONTROLLER SETUP" : "C : CONTROLS  (ENABLE INPUT SYSTEM FOR CONTROLLER)", 484, 20, Ui.Cyan);
     }
