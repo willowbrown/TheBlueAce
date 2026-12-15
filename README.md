@@ -66,5 +66,12 @@ Button names are Xbox-style; on a PlayStation pad A = Cross, B = Circle, X = Squ
 
 ## Download
 
-A ready-to-play Windows build (64-bit) is on the [Releases page](https://github.com/willowbrown/TheBlueAce/releases/latest):
-unzip **TheBlueAce-win-x64.zip** and run **TheBlueAce.exe**. Game page: https://wilbrown.net/theblueace/
+Get the Windows build (64-bit) from the [Releases page](https://github.com/willowbrown/TheBlueAce/releases/latest):
+
+* **Installer:** `TheBlueAce-Setup.zip` - unzip it and run `TheBlueAce-Setup.exe` (adds a Start menu entry and an uninstaller).
+* **Portable:** `TheBlueAce-win-x64.zip` - unzip and run `TheBlueAce.exe`.
+
+Game page: https://wilbrown.net/theblueace/
+
+To rebuild the installer: build the Windows player (*The Blue Ace -> Build Windows player*), then run
+`iscc installer\TheBlueAce.iss /DSourceDir=<build folder>` (needs [Inno Setup 6](https://jrsoftware.org/isinfo.php)).
