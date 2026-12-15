@@ -39,6 +39,15 @@ public static class World
     public const int F0 = 110;            // camera start position (start runway)
     public const int TexPerTile = 8;
 
+    // ---- the end of the game: a town with an airfield ----------------------------------------
+    public const int EndSector = 9;                                   // runway sector where the journey ends
+    public static int EndSt { get { return RwOf(EndSector).st; } }    // start of the final runway
+    public static int EndCf { get { return EndSt + 4; } }             // the world stops scrolling here
+    public static int TownZ0 { get { return EndSt + 26; } }           // the town lies just beyond the runway
+    public static int TownZ1 { get { return EndSt + 86; } }
+    public static bool InTown(int l, int f) { return f >= TownZ0 && f < TownZ1 && l >= -22 && l <= 21; }
+    public static bool InEndRunway(int l, int f) { return Sector(f) == EndSector && InRunway(l, f); }
+
     public struct Runway { public int st, c; }
 
     // C64 (Pepto) palette
@@ -132,6 +141,7 @@ public static class World
         bool roadF = (((f % 41) + 41) % 41) == 0;
         bool roadL = l == Mathf.RoundToInt(-12 + 3 * Mathf.Sin(f * .03f));
         bool road = roadF || roadL;
+        if (InTown(l, f) && (((f - TownZ0) % 6) == 0 || (((l + 21) % 7 + 7) % 7) == 0)) road = true;   // town streets
         if (d < w) return road ? Tile.Bridge : Tile.Water;
         if (road) return Tile.Road;
         if (d < w + 1.3f) return Tile.Sand;
@@ -227,7 +237,8 @@ public static class World
                 if (OkSpot(l, f) && free(l, f)) add(ObjType.House, l, f);
             }
         }
-        if (f0 > F0 + 20)
+        bool nearEnd = f0 > EndSt - 40;
+        if (f0 > F0 + 20 && !nearEnd)
         {
             int nTank = (rnd.Next() < .55f ? 1 : 0) + (diff > 2 && rnd.Next() < .4f ? 1 : 0);
             for (int i = 0; i < nTank; i++)
@@ -275,6 +286,22 @@ public static class World
                         add(ObjType.Hangar, l, r.st + 5);
                         break;
                     }
+                }
+            }
+        }
+        // the town at the end of the game: blocks of houses along a street grid, beyond the final runway
+        if (f0 + 16 > TownZ0 && f0 < TownZ1)
+        {
+            for (int f = Mathf.Max((int)f0, TownZ0); f < Mathf.Min((int)f0 + 16, TownZ1); f++)
+            {
+                int bf = (f - TownZ0) % 6;
+                if (bf != 2 && bf != 4) continue;
+                for (int l = -21; l <= 21; l++)
+                {
+                    int bl = ((l + 21) % 7 + 7) % 7;
+                    if (bl != 2 && bl != 4 && bl != 6) continue;
+                    if (Hash2(l, f, 31) > .85f) continue;
+                    if (OkSpot(l, f) && free(l, f)) add(ObjType.House, l, f);
                 }
             }
         }

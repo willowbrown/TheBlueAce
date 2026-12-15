@@ -5,6 +5,10 @@ low-poly planes, buildings, tanks and ships built from Unity primitives over a d
 terrain, with a perspective horizon and fog. No art or audio assets are needed -
 models, textures and sound effects are all generated from code.
 
+## Goal
+
+The journey is not endless any more: fly about ten minutes to the town at the end, with its airfield, and land on the runway to complete the mission. Your 3000 rounds and 200 bombs are refilled (and the plane repaired) whenever you land on a runway.
+
 ## Open it
 
 **In Unity** (6000.x - the project is set to 6000.6.12f1; Unity Hub will offer to upgrade/downgrade):

@@ -41,7 +41,7 @@ public class Game : MonoBehaviour
     int lives = 3, score, hi, nextLife = 5000;
     const int MaxAmmo = 3000, MaxBombs = 200;
     float fuel = 100, hp = 100, ammo = MaxAmmo, bombsLeft = MaxBombs;
-    bool ready, ammoWarned, bombsWarned;
+    bool ready, ammoWarned, bombsWarned, won, townWarned;
     float diff = 1, sc = 2.8f;
     int stage = 1, lastStage = 1;
     float spawnT = 5, msgT;
@@ -109,6 +109,7 @@ public class Game : MonoBehaviour
 
         var args = System.Environment.GetCommandLineArgs();
         for (int i = 0; i < args.Length - 1; i++) if (args[i] == "-blueShots") { shotsDir = args[i + 1]; Application.runInBackground = true; }
+        foreach (var a in args) if (a == "-blueTown") townMode = true;
     }
 
     // ---- optional screenshot mode: TheBlueAce.exe -blueShots <folder> ---------------------------------
@@ -135,6 +136,26 @@ public class Game : MonoBehaviour
         if (shotPhase == 1)
         {
             if (shotT > .5f) { StartGame(); shotPhase = 2; shotT = 0; }
+            return;
+        }
+        if (townMode && shotPhase == 2)
+        {
+            // screenshot helper: approach the final runway, then land on it
+            if (!townInit) { townInit = true; cf = World.EndSt - 75; pl = World.RwOf(World.EndSector).c; pd = 6; alt = 3.2f; landed = false; inv = 99; lives = 3; }
+            fuel = 100; hp = 100;
+            float c = World.RwOf(World.EndSector).c;
+            Controls.Move = new Vector2(Mathf.Clamp((c - pl) * .5f, -1f, 1f), 0);
+            bool final = pf > World.EndSt + 2;
+            Controls.Alt = final ? -1f : (alt < 3.2f ? 1f : 0f);
+            if (shotT > 5f && shotIdx == 0) { Snap("town1"); shotIdx++; }
+            if (state == St.Over && won && shotIdx == 1) { shotIdx++; shotT = 0; shotPhase = 3; townSnapT = 1f; }
+            if (shotT > 40f) Application.Quit();
+            return;
+        }
+        if (townMode && shotPhase == 3)
+        {
+            if (shotT > townSnapT && shotIdx == 2) { Snap("town2"); shotIdx++; }
+            if (shotT > 3f) Application.Quit();
             return;
         }
         if (shotPhase == 2)
@@ -164,7 +185,7 @@ public class Game : MonoBehaviour
         if (shotPhase == 3 && shotT > 1.5f) { Snap("setup"); shotPhase = 4; shotT = 0; return; }
         if (shotPhase == 4 && shotT > 2f) Application.Quit();
     }
-    int shotIdx; float boomT;
+    int shotIdx; float boomT, townSnapT; bool townMode, townInit;
 
     void OnApplicationFocus(bool f) { if (!f && state == St.Play && shotsDir == null) paused = true; }
     void OnDisable() { Controls.StopRumble(); Sfx.StopEngine(); }
@@ -186,7 +207,7 @@ public class Game : MonoBehaviour
         foreach (var kv in objChunks) foreach (var o in kv.Value) Destroy(o.go);
         objChunks.Clear();
         cf = World.F0;
-        score = 0; lives = 3; fuel = 100; hp = 100; ammo = MaxAmmo; bombsLeft = MaxBombs; ready = true; nextLife = 5000;
+        score = 0; lives = 3; fuel = 100; hp = 100; ammo = MaxAmmo; bombsLeft = MaxBombs; ready = true; won = false; townWarned = false; nextLife = 5000;
         spawnT = 5; lastStage = 1; stage = 1; diff = 1; sc = 2.8f;
         pl = 10; pd = 0; pf = cf;             // centre of the start runway
         alt = 0; landed = true; alive = true; inv = 0; deadT = 0; paused = false;
@@ -232,8 +253,8 @@ public class Game : MonoBehaviour
                     break;
                 case St.Over:
                     overT += dt;
-                    cf += 2.4f * dt;
-                    if (overT > 1.5f && (Controls.StartPressed || Controls.PausePressed)) state = St.Title;
+                    if (!won) cf += 2.4f * dt;
+                    if (overT > 1.5f && (Controls.StartPressed || Controls.PausePressed)) { state = St.Title; if (won) ResetGame(); }
                     break;
                 case St.Play:
                     if (Controls.PausePressed) paused = !paused;
@@ -259,7 +280,8 @@ public class Game : MonoBehaviour
         stage = (int)diff;
         sc = 2.8f + (diff - 1) * .3f;
         if (stage > lastStage) { lastStage = stage; Say("STAGE " + stage, 2.5f); }
-        cf += sc * dt;
+        cf = Mathf.Min(cf + sc * dt * Mathf.Clamp((World.EndCf - cf) / 60f, .25f, 1f), World.EndCf);
+        if (!townWarned && cf > World.EndSt - 90) { townWarned = true; Say("THE TOWN AHEAD - LAND ON THE RUNWAY!", 4f); }
         if (msgT > 0) msgT -= dt;
         UpdateAO();
 
@@ -320,6 +342,7 @@ public class Game : MonoBehaviour
 
         // enemy planes
         spawnT -= dt;
+        if (cf > World.EndSt - 20 && spawnT <= 0) spawnT = 5f;   // the sky is clear around the town
         if (spawnT <= 0)
         {
             spawnT = Mathf.Max(1.8f, 5.5f - diff * .9f) * (.7f + Random.value * .6f);
@@ -407,6 +430,7 @@ public class Game : MonoBehaviour
         }
         else landed = false;
         if (alive && landed && !rw) Crash();
+        if (alive && landed && !won && World.InEndRunway(Mathf.RoundToInt(pl), Mathf.RoundToInt(pf))) { Win(); return; }
         if (!alive) return;
 
         if (landed)
@@ -449,6 +473,15 @@ public class Game : MonoBehaviour
             float h = World.Height(o.d.t);
             if (h > 0 && alt < h && Mathf.Abs(pl - o.d.l) < .55f && Mathf.Abs(pf - o.d.f) < .55f) { Crash(); break; }
         }
+    }
+
+    void Win()
+    {
+        won = true;
+        AddScore(5000 + Mathf.Max(0, lives) * 1000, pl, pf, alt);   // mission bonus
+        state = St.Over; overT = 0;
+        Sfx.StopEngine(); Sfx.Play("life");
+        Controls.Rumble(.3f, .6f, .4f);
     }
 
     void Respawn()
@@ -755,7 +788,7 @@ public class Game : MonoBehaviour
     void Sync()
     {
         float sdt = Mathf.Min(Time.unscaledDeltaTime, .05f);
-        bool show = state == St.Play ? alive : state == St.Title;
+        bool show = state == St.Play ? alive : (state == St.Title || (state == St.Over && won));
         if (state == St.Title) { pl = 6f + Mathf.Sin(T * .5f) * 5f; pd = 6f; alt = 3.2f + Mathf.Sin(T * 2f) * .25f; }
         pf = cf + pd;
 
@@ -865,10 +898,11 @@ public class Game : MonoBehaviour
         else if (state == St.Over && !setup.Open)
         {
             Ui.Box(new Rect(0, 130, W, 260), new Color(0, 0, 0, .55f));
-            Ui.TextC("GAME OVER", 150, 90, Ui.Red);
-            Ui.TextC("SCORE " + score.ToString("000000"), 270, 40, Ui.White);
-            if (score >= hi && score > 0) Ui.TextC("NEW HIGH SCORE!", 320, 24, Ui.Yellow);
-            if (overT > 1.5f && ((int)(T * 2)) % 2 == 0) Ui.TextC("PRESS START", 350, 22, Ui.Cyan);
+            if (won) { Ui.TextC("MISSION COMPLETE", 138, 70, Ui.Yellow); Ui.TextC("YOU REACHED THE TOWN", 212, 30, Ui.LGreen); }
+            else Ui.TextC("GAME OVER", 150, 90, Ui.Red);
+            Ui.TextC("SCORE " + score.ToString("000000"), won ? 290 : 270, 40, Ui.White);
+            if (score >= hi && score > 0) Ui.TextC("NEW HIGH SCORE!", won ? 345 : 320, 24, Ui.Yellow);
+            if (overT > 1.5f && ((int)(T * 2)) % 2 == 0) Ui.TextC("PRESS START", won ? 385 : 350, 22, Ui.Cyan);
         }
 
         if (setup.Open) setup.Draw();
