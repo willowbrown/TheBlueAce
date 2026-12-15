@@ -8,8 +8,8 @@ public class Blimp
 {
     public static readonly string[] Lines = { "Lancemaster", "Blackwell", "Long Live C64" };
 
-    const float Len = 17f, Dia = 5.4f, Speed = 1.5f, Range = 78f, ScrollPx = 9f;   // ScrollPx: font pixels per second
-    const int Window = 44;                                                       // banner width in font pixels
+    const float Len = 17f, Dia = 5.4f, Speed = 1.5f, Range = 78f, ScrollPx = 12f;   // ScrollPx: font pixels per second
+    const int Window = 104;                                                      // banner width in font pixels
 
     readonly GameObject root;
     readonly Material banner;
@@ -40,16 +40,45 @@ public class Blimp
         var sh = Shader.Find("Unlit/Texture");
         banner = sh != null ? new Material(sh) : Models.Mat(Color.white, tex);
         banner.mainTexture = tex;
-        var q = GameObject.CreatePrimitive(PrimitiveType.Quad);
-        Object.Destroy(q.GetComponent<Collider>());
-        q.transform.SetParent(root.transform, false);
-        float w = Len * .44f, h = w * 9f / Window;
-        q.transform.localScale = new Vector3(w, h, 1f);
-        q.transform.localPosition = new Vector3(1f, .15f, -Dia * .5f * 1.015f);
-        var r = q.GetComponent<Renderer>();
+        var go = new GameObject("Banner");
+        go.transform.SetParent(root.transform, false);
+        go.AddComponent<MeshFilter>().sharedMesh = BannerMesh();
+        var r = go.AddComponent<MeshRenderer>();
         r.sharedMaterial = banner;
         r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false;
         banner.mainTextureScale = new Vector2((float)Window / stripW, 1f);
+    }
+
+    /// <summary>A curved strip hugging the side of the envelope (the -z side, facing the camera) along most of its length.</summary>
+    static Mesh BannerMesh()
+    {
+        const int cols = 48, rows = 4;
+        float half = Len * .40f, h = half * 2f * 9f / Window, R = Dia * .5f;
+        var v = new Vector3[(cols + 1) * (rows + 1)];
+        var uv = new Vector2[v.Length];
+        for (int i = 0; i <= cols; i++)
+        {
+            float u = i / (float)cols, x = (u - .5f) * 2f * half;
+            float rad = R * Mathf.Sqrt(Mathf.Max(0f, 1f - (2f * x / Len) * (2f * x / Len)));    // envelope radius at x
+            for (int j = 0; j <= rows; j++)
+            {
+                float t = j / (float)rows, y = (t - .5f) * h;
+                float z = -Mathf.Sqrt(Mathf.Max(.01f, rad * rad - y * y)) * 1.012f;
+                v[j * (cols + 1) + i] = new Vector3(x, y + .1f, z);
+                uv[j * (cols + 1) + i] = new Vector2(u, t);
+            }
+        }
+        var tri = new int[cols * rows * 6]; int k = 0;
+        for (int j = 0; j < rows; j++)
+            for (int i = 0; i < cols; i++)
+            {
+                int a = j * (cols + 1) + i, b = a + cols + 1;
+                tri[k++] = a; tri[k++] = b; tri[k++] = a + 1;
+                tri[k++] = a + 1; tri[k++] = b; tri[k++] = b + 1;
+            }
+        var m = new Mesh { vertices = v, uv = uv, triangles = tri };
+        m.RecalculateBounds();
+        return m;
     }
 
     static readonly string[] Font =
