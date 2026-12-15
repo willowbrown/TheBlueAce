@@ -343,7 +343,7 @@ public class Game : MonoBehaviour
                 e.cd = 1.2f + Random.value * 1.4f - diff * .1f;
                 float t = (e.f - pf) / (11 + sc);
                 ebul.Add(new EBul { l = e.l, f = e.f - .8f, alt = e.alt, dl = (pl - e.l) / t, df = -11, dz = (alt - e.alt) / t, life = t + .8f, go = Bullet(Models.Hex("#FF8888"), .17f) });
-                Sfx.Play("gun", .6f);
+                Sfx.Play("gun", .85f);
             }
             if (alive && Mathf.Abs(e.l - pl) < 1.1f && Mathf.Abs(e.f - pf) < 1.3f && Mathf.Abs(e.alt - alt) < .9f)
             {
@@ -426,7 +426,7 @@ public class Game : MonoBehaviour
             {
                 cdG = .11f;
                 bullets.Add(new Bul { l = pl, f = pf + .6f, alt = alt + .12f, df = 24, life = .85f, go = Bullet(Models.Hex("#FFFF99"), .16f) });
-                Sfx.Play("gun", .5f);
+                Sfx.Play("gun", 1f);
             }
             if (Controls.Bomb && cdB <= 0)
             {

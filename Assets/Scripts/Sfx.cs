@@ -58,7 +58,8 @@ public static class Sfx
             float rumble = tail * Mathf.Exp(-t * 28f) * .8f;
             float click = t < .0015f ? 1f - t / .0015f : 0f;
             float v = crack * 1.5f + thump * .8f + rumble + click * .6f;
-            return Mathf.Clamp(v * vol, -1f, 1f);
+            float x = v * vol * 2.2f;                                       // drive it hard, then soft-clip for a loud, punchy crack
+            return x / (1f + Mathf.Abs(x));
         };
     }
 
@@ -94,7 +95,7 @@ public static class Sfx
         src = host.AddComponent<AudioSource>();
         src.spatialBlend = 0;
         gunSrc = host.AddComponent<AudioSource>();   // separate so per-round pitch changes do not bend other sounds
-        gunSrc.spatialBlend = 0;
+        gunSrc.spatialBlend = 0; gunSrc.volume = 1f;
         eng = host.AddComponent<AudioSource>();
         eng.spatialBlend = 0;
         eng.loop = true;
