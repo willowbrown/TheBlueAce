@@ -30,6 +30,7 @@ public class Game : MonoBehaviour
     float cf = World.F0;
     Camera cam;
     Light sun;
+    Blimp blimp;
     readonly ControllerSetup setup = new ControllerSetup();
 
     // player
@@ -104,6 +105,7 @@ public class Game : MonoBehaviour
 
         plane = Models.Plane(Models.Hex("#2A56C6"), Models.Hex("#3A78F0"), Models.Hex("#E8C23A"), false);
         pShadow = plane.shadow;
+        blimp = new Blimp();
         ResetGame();
         state = St.Title;
 
@@ -801,6 +803,7 @@ public class Game : MonoBehaviour
         cam.transform.position = cpos;
         cam.transform.rotation = Quaternion.LookRotation(look - cpos, Vector3.up);
 
+        blimp.Update(camX, pf, T, sdt);
         bool vis = show && (inv <= 0 || ((int)(T * 14)) % 2 == 0);
         plane.root.SetActive(vis);
         pShadow.SetActive(show);

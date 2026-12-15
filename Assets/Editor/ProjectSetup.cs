@@ -83,7 +83,7 @@ public static class ProjectSetup
         var so = new SerializedObject(gs[0]);
         var arr = so.FindProperty("m_AlwaysIncludedShaders");
         bool changed = false;
-        foreach (var sh in new[] { prim, Shader.Find("Unlit/Color"), Shader.Find("Legacy Shaders/Particles/Additive"), Shader.Find("Legacy Shaders/Particles/Alpha Blended") })   // primitives' default shader + the unlit one used by fire
+        foreach (var sh in new[] { prim, Shader.Find("Unlit/Color"), Shader.Find("Legacy Shaders/Particles/Additive"), Shader.Find("Legacy Shaders/Particles/Alpha Blended"), Shader.Find("Unlit/Texture") })   // primitives' default shader + the unlit one used by fire
         {
             if (sh == null) continue;
             bool have = false;
