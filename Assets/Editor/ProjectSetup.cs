@@ -66,6 +66,29 @@ public static class ProjectSetup
         PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
         PlayerSettings.resizableWindow = true;
         PlayerSettings.runInBackground = false;
+        EnsureShaders();
+    }
+
+    /// <summary>
+    /// All models use the default material of Unity's primitives, which no scene object references.
+    /// Without this, its shader is stripped from the player and the whole world renders magenta.
+    /// </summary>
+    static void EnsureShaders()
+    {
+        var p = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        var sh = p.GetComponent<Renderer>().sharedMaterial.shader;
+        Object.DestroyImmediate(p);
+        var gs = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/GraphicsSettings.asset");
+        if (sh == null || gs == null || gs.Length == 0) return;
+        var so = new SerializedObject(gs[0]);
+        var arr = so.FindProperty("m_AlwaysIncludedShaders");
+        for (int i = 0; i < arr.arraySize; i++)
+            if (arr.GetArrayElementAtIndex(i).objectReferenceValue == sh) return;
+        arr.arraySize++;
+        arr.GetArrayElementAtIndex(arr.arraySize - 1).objectReferenceValue = sh;
+        so.ApplyModifiedProperties();
+        AssetDatabase.SaveAssets();
+        Debug.Log("Added '" + sh.name + "' to Always Included Shaders");
     }
 
     static BuildResult Build(string dir)

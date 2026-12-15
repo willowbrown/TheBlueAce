@@ -117,7 +117,7 @@ public class ControllerSetup
         float W = Ui.W;
         Ui.Box(new Rect(0, 0, W, Ui.H), new Color(.12f, .09f, .35f, .97f));
         Ui.Frame(new Rect(16, 16, W - 32, Ui.H - 32), Ui.LBlue, 4);
-        Ui.TextC("CONTROLLER SETUP", 26, 40, Ui.White);
+        Ui.TextC("CONTROLLER SETUP", 24, 34, Ui.White);
 
         // connection status
         string status;
@@ -125,12 +125,12 @@ public class ControllerSetup
         if (!Controls.InputSystemActive) { status = "INPUT SYSTEM NOT ACTIVE - SEE README (KEYBOARD ONLY)"; sc = Ui.Red; }
         else if (Controls.PadConnected) { status = "CONTROLLER: " + Controls.PadName.ToUpper(); sc = Ui.LGreen; }
         else { status = "NO CONTROLLER - CONNECT A GAMEPAD AND PRESS ANY BUTTON"; sc = ((int)(Time.unscaledTime * 2) % 2 == 0) ? Ui.Red : Ui.Yellow; }
-        Ui.TextC(status, 74, 18, sc);
+        Ui.TextC(status, 62, 16, sc);
 
         var s = Controls.S;
-        Ui.Text("ACTION", 40, 86, 15, Ui.Cyan);
-        Ui.Text("PRIMARY", 300, 86, 15, Ui.Cyan);
-        Ui.Text("SECONDARY", 450, 86, 15, Ui.Cyan);
+        Ui.Text("ACTION", 40, 90, 15, Ui.Cyan);
+        Ui.Text("PRIMARY", 300, 90, 15, Ui.Cyan);
+        Ui.Text("SECONDARY", 450, 90, 15, Ui.Cyan);
 
         for (int r = 0; r < BindRows; r++)
         {
@@ -197,7 +197,7 @@ public class ControllerSetup
     void DrawTestPanel()
     {
         float x0 = Ui.W - 330;
-        Ui.Text("LIVE TEST", x0, 86, 15, Ui.Cyan);
+        Ui.Text("LIVE TEST", x0, 90, 15, Ui.Cyan);
         DrawStick(new Rect(x0, 112, 120, 120), Controls.StickL, "LEFT");
         DrawStick(new Rect(x0 + 160, 112, 120, 120), Controls.StickR, "RIGHT");
         // buttons

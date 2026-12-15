@@ -100,9 +100,61 @@ public class Game : MonoBehaviour
         pShadow = plane.shadow;
         ResetGame();
         state = St.Title;
+
+        var args = System.Environment.GetCommandLineArgs();
+        for (int i = 0; i < args.Length - 1; i++) if (args[i] == "-blueShots") { shotsDir = args[i + 1]; Application.runInBackground = true; }
     }
 
-    void OnApplicationFocus(bool f) { if (!f && state == St.Play) paused = true; }
+    // ---- optional screenshot mode: TheBlueAce.exe -blueShots <folder> ---------------------------------
+    // An autopilot flies the plane and saves PNGs of the title, gameplay and controller setup page, then quits.
+    // It is only active when that command-line flag is given.
+    string shotsDir;
+    int shotPhase;
+    float shotT;
+
+    void Snap(string name)
+    {
+        System.IO.Directory.CreateDirectory(shotsDir);
+        ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(shotsDir, name + ".png"));
+    }
+
+    void AutoShots(float dt)
+    {
+        shotT += dt;
+        if (shotPhase == 0)
+        {
+            if (shotT > 2.5f) { Snap("title"); shotPhase = 1; shotT = 0; }
+            return;
+        }
+        if (shotPhase == 1)
+        {
+            if (shotT > .5f) { StartGame(); shotPhase = 2; shotT = 0; }
+            return;
+        }
+        if (shotPhase == 2)
+        {
+            // autopilot: take off, hold a low altitude, weave about, strafe and bomb
+            lives = 3; hp = 100; fuel = 100;
+            Controls.Alt = shotT < 1.8f ? 1f : (alt < 2.4f ? 1f : (alt > 3.0f ? -1f : 0f));
+            if (shotT >= 1.8f)
+            {
+                Controls.Move = new Vector2(Mathf.Sin(shotT * .7f) * .9f, Mathf.Cos(shotT * .4f) * .5f);
+                Controls.Fire = true;
+                Controls.Bomb = ((int)(shotT * 1.3f)) % 2 == 0;
+            }
+            if (shotT > 9f && shotIdx == 0) { Snap("play1"); shotIdx++; }
+            if (shotT > 17f && shotIdx == 1) { Snap("play2"); shotIdx++; }
+            if (shotT > 27f && shotIdx == 2) { Snap("play3"); shotIdx++; }
+            if (shotT > 36f && shotIdx == 3) { Snap("play4"); shotIdx++; }
+            if (shotT > 38f) { setup.Show(); shotPhase = 3; shotT = 0; }
+            return;
+        }
+        if (shotPhase == 3 && shotT > 1.5f) { Snap("setup"); shotPhase = 4; shotT = 0; return; }
+        if (shotPhase == 4 && shotT > 2f) Application.Quit();
+    }
+    int shotIdx;
+
+    void OnApplicationFocus(bool f) { if (!f && state == St.Play && shotsDir == null) paused = true; }
     void OnDisable() { Controls.StopRumble(); Sfx.StopEngine(); }
 
     // ------------------------------------------------------------------------------------
@@ -151,6 +203,7 @@ public class Game : MonoBehaviour
     {
         float dt = Mathf.Min(Time.unscaledDeltaTime, .05f);
         Controls.Poll(dt);
+        if (shotsDir != null) AutoShots(dt);
         T += dt;
 
         if (Controls.MutePressed)

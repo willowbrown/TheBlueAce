@@ -64,6 +64,14 @@ Button names are Xbox-style; on a PlayStation pad A = Cross, B = Circle, X = Squ
 | `Assets/Scripts/Ui.cs` | Small IMGUI helpers |
 | `Assets/Editor/ProjectSetup.cs` | Input System switch + Windows build menu |
 
+## Screenshots
+
+![Title screen](docs/screenshots/title.png)
+![Dogfight over the river](docs/screenshots/enemy.png)
+![Controller setup page](docs/screenshots/controller-setup.png)
+
+(Captured from the game itself: `TheBlueAce.exe -blueShots <folder>` runs an autopilot that saves the screenshots and quits.)
+
 ## Download
 
 Get the Windows build (64-bit) from the [Releases page](https://github.com/willowbrown/TheBlueAce/releases/latest):
