@@ -922,19 +922,20 @@ public class Game : MonoBehaviour
 
     void DrawTitle(float hy)
     {
-        Ui.Box(new Rect(0, 30, Ui.W, hy - 60), new Color(.21f, .16f, .47f, .66f));
-        Ui.TextC("THE BLUE ACE", 52, 110, Ui.White);
-        Ui.Box(new Rect(Ui.W * .5f - 360, 180, 720, 3), Ui.LBlue);
-        Ui.TextC("A 3D SKY-HIGH HOMAGE TO THE C64 CLASSIC", 192, 20, Ui.Cyan);
+        // the sky stays clear so the blimp can drift across it; the title block sits below
+        Ui.Box(new Rect(0, 176, Ui.W, hy - 186), new Color(.21f, .16f, .47f, .72f));
+        Ui.TextC("THE BLUE ACE", 182, 76, Ui.White);
+        Ui.Box(new Rect(Ui.W * .5f - 360, 262, 720, 3), Ui.LBlue);
+        Ui.TextC("A 3D SKY-HIGH HOMAGE TO THE C64 CLASSIC", 270, 19, Ui.Cyan);
         string[] kb = { "KEYBOARD", "ARROWS  STEER / SPEED", "A / Z  CLIMB / DIVE", "SPACE  GUN", "B OR X  BOMBS", "P PAUSE   M MUTE" };
         string[] pad = { "CONTROLLER", "LEFT STICK  STEER / SPEED", "RB / LB  CLIMB / DIVE", "A  GUN", "X  BOMBS", "START  PAUSE" };
         for (int i = 0; i < kb.Length; i++)
         {
-            Ui.Text(kb[i], Ui.W * .5f - 340, 236 + i * 28, i == 0 ? 20 : 18, i == 0 ? Ui.Yellow : Ui.White);
-            Ui.Text(pad[i], Ui.W * .5f + 40, 236 + i * 28, i == 0 ? 20 : 18, i == 0 ? Ui.Yellow : Ui.LGreen);
+            Ui.Text(kb[i], Ui.W * .5f - 340, 298 + i * 24, i == 0 ? 19 : 17, i == 0 ? Ui.Yellow : Ui.White);
+            Ui.Text(pad[i], Ui.W * .5f + 40, 298 + i * 24, i == 0 ? 19 : 17, i == 0 ? Ui.Yellow : Ui.LGreen);
         }
-        Ui.TextC("3000 ROUNDS   200 BOMBS   LAND ON AIRFIELDS TO REFUEL, REARM AND REPAIR", 414, 17, Ui.LGreen);
-        if (((int)(T * 2)) % 2 == 0) Ui.TextC("PRESS SPACE OR START TO PLAY", 448, 26, Ui.Yellow);
-        Ui.TextC(Controls.InputSystemActive ? "C / Y BUTTON : CONTROLLER SETUP" : "C : CONTROLS  (ENABLE INPUT SYSTEM FOR CONTROLLER)", 484, 20, Ui.Cyan);
+        Ui.TextC("3000 ROUNDS   200 BOMBS   LAND ON AIRFIELDS TO REFUEL, REARM AND REPAIR", 452, 16, Ui.LGreen);
+        if (((int)(T * 2)) % 2 == 0) Ui.TextC("PRESS SPACE OR START TO PLAY", 474, 24, Ui.Yellow);
+        Ui.TextC(Controls.InputSystemActive ? "C / Y BUTTON : CONTROLLER SETUP" : "C : CONTROLS  (ENABLE INPUT SYSTEM FOR CONTROLLER)", 504, 18, Ui.Cyan);
     }
 }
