@@ -1,0 +1,729 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+/// <summary>
+/// THE BLUE ACE - the whole game. Created automatically by Bootstrap when you press Play.
+///
+/// Coordinates: ground position is (l, f) = (x, z) in tile units, altitude is world Y.
+/// The camera is an orthographic 2:1 isometric camera. The plane is steered in "screen space"
+/// (px, py on a virtual 320x176 screen), exactly like the original game.
+/// </summary>
+public class Game : MonoBehaviour
+{
+    enum St { Title, Play, Over }
+
+    // ---- virtual screen used for steering -----------------------------------
+    const float OX = 160, OY = 88;
+
+    // ---- entity types ----------------------------------------------------------
+    class Enemy { public float l, f, alt, vf, cd; public bool dead; public GameObject go, sh; }
+    class Bul { public float l, f, alt, df, life; public GameObject go; }
+    class EBul { public float l, f, alt, dl, df, dz, life; public bool flak; public GameObject go; }
+    class BombE { public float l, f, alt, vz, df; public bool dead; public GameObject go, sh; }
+    class Expl { public float l, f, alt, t, d, r; public GameObject go; public Transform[] s; public Material[] m; }
+    class Pop { public float l, f, alt, t; public string s; }
+    class Obj { public ObjDef d; public GameObject go; public bool alive = true; public float cd; public Transform turret; }
+    class TChunk { public GameObject go; public Texture2D tex; public Material mat; }
+
+    St state = St.Title;
+    bool paused;
+    float T, overT;
+    float cf = World.F0;
+    Camera cam;
+    Light sun;
+    readonly ControllerSetup setup = new ControllerSetup();
+
+    // player
+    Models.PlaneModel plane;
+    GameObject pShadow;
+    float px, py, alt, pl, pf;
+    bool alive = true, landed = true;
+    float inv, deadT, cdG, cdB;
+    int lives = 3, score, hi, nextLife = 5000;
+    float fuel = 100, hp = 100;
+    float diff = 1, sc = 2.8f;
+    int stage = 1, lastStage = 1;
+    float spawnT = 5, msgT;
+    string msgS = "";
+    bool lowFuelWarned;
+
+    readonly List<Enemy> enemies = new List<Enemy>();
+    readonly List<Bul> bullets = new List<Bul>();
+    readonly List<EBul> ebul = new List<EBul>();
+    readonly List<BombE> bombs = new List<BombE>();
+    readonly List<Expl> expls = new List<Expl>();
+    readonly List<Pop> pops = new List<Pop>();
+    readonly List<Obj> ao = new List<Obj>();
+    readonly Dictionary<int, List<Obj>> objChunks = new Dictionary<int, List<Obj>>();
+    readonly Dictionary<long, TChunk> terrain = new Dictionary<long, TChunk>();
+
+    // ------------------------------------------------------------------------------------
+    void Awake()
+    {
+        Application.targetFrameRate = 60;
+        QualitySettings.vSyncCount = 1;
+        QualitySettings.shadowDistance = 70;
+        Models.Init();
+        Sfx.Init(gameObject);
+        Controls.Load();
+        hi = PlayerPrefs.GetInt("BlueAceHi", 0);
+
+        foreach (var c in Camera.allCameras) c.enabled = false;
+        foreach (var l in Resources.FindObjectsOfTypeAll<Light>())
+            if (l.gameObject.scene.IsValid()) l.enabled = false;   // scene lights only, not assets
+
+        var cg = new GameObject("Camera");
+        cam = cg.AddComponent<Camera>();
+        cg.AddComponent<AudioListener>();
+        cg.tag = "MainCamera";
+        cam.orthographic = true;
+        cam.orthographicSize = 7.78f;                 // 11.3 px per tile at the virtual 320x176 resolution
+        cam.nearClipPlane = .1f;
+        cam.farClipPlane = 250f;
+        cam.clearFlags = CameraClearFlags.SolidColor;
+        cam.backgroundColor = Color.black;
+        cam.rect = new Rect(0, .12f, 1, .88f);        // bottom 12% is the HUD
+        cam.transform.rotation = Quaternion.Euler(30, -45, 0);
+
+        var lg = new GameObject("Sun");
+        sun = lg.AddComponent<Light>();
+        sun.type = LightType.Directional;
+        sun.color = new Color(1f, .96f, .88f);
+        sun.intensity = 1.15f;
+        sun.shadows = LightShadows.Hard;
+        lg.transform.rotation = Quaternion.Euler(52, -20, 0);
+        RenderSettings.ambientMode = AmbientMode.Flat;
+        RenderSettings.ambientLight = new Color(.55f, .58f, .66f);
+
+        plane = Models.Plane(Models.Hex("#FFFFFF"), Models.Hex("#6C5EB5"), Models.Hex("#9A6759"), false);
+        pShadow = plane.shadow;
+        ResetGame();
+        state = St.Title;
+    }
+
+    void OnApplicationFocus(bool f) { if (!f && state == St.Play) paused = true; }
+    void OnDisable() { Controls.StopRumble(); Sfx.StopEngine(); }
+
+    // ------------------------------------------------------------------------------------
+    void ClearEntities()
+    {
+        foreach (var e in enemies) { Destroy(e.go); Destroy(e.sh); }
+        foreach (var b in bullets) Destroy(b.go);
+        foreach (var b in ebul) Destroy(b.go);
+        foreach (var b in bombs) { Destroy(b.go); Destroy(b.sh); }
+        foreach (var e in expls) KillExpl(e);
+        enemies.Clear(); bullets.Clear(); ebul.Clear(); bombs.Clear(); expls.Clear(); pops.Clear();
+    }
+
+    void ResetGame()
+    {
+        ClearEntities();
+        foreach (var kv in objChunks) foreach (var o in kv.Value) Destroy(o.go);
+        objChunks.Clear();
+        cf = World.F0;
+        score = 0; lives = 3; fuel = 100; hp = 100; nextLife = 5000;
+        spawnT = 5; lastStage = 1; stage = 1; diff = 1; sc = 2.8f;
+        px = OX + 8 * 10; py = OY + 4 * 10;   // centre of the start runway (l = 10, f = camera)
+        alt = 0; landed = true; alive = true; inv = 0; deadT = 0; paused = false;
+        float l, f; ToLF(px, py, out l, out f); pl = l; pf = f;
+    }
+
+    void StartGame()
+    {
+        ResetGame();
+        state = St.Play;
+        Sfx.StartEngine();
+        Say("TAKE OFF!  CLIMB WITH A OR RB", 4f);
+    }
+
+    void ToLF(float sx, float sy, out float l, out float f)
+    {
+        float b = (sx - OX) / 8f, a = (sy - OY) / 4f;
+        l = (a + b) / 2f;
+        f = cf + (b - a) / 2f;
+    }
+
+    void Say(string s, float t = 2.2f) { msgS = s; msgT = t; }
+
+    // ------------------------------------------------------------------------------------
+    void Update()
+    {
+        float dt = Mathf.Min(Time.unscaledDeltaTime, .05f);
+        Controls.Poll(dt);
+        T += dt;
+
+        if (Controls.MutePressed)
+        {
+            Sfx.Muted = !Sfx.Muted;
+            if (Sfx.Muted) Sfx.StopEngine(); else if (state == St.Play && alive) Sfx.StartEngine();
+        }
+
+        if (setup.Open)
+        {
+            setup.Tick(dt);
+        }
+        else
+        {
+            switch (state)
+            {
+                case St.Title:
+                    cf += 2.4f * dt;
+                    if (Controls.SetupPressed) setup.Show();
+                    else if (Controls.StartPressed || Controls.PausePressed) StartGame();
+                    break;
+                case St.Over:
+                    overT += dt;
+                    cf += 2.4f * dt;
+                    if (overT > 1.5f && (Controls.StartPressed || Controls.PausePressed)) state = St.Title;
+                    break;
+                case St.Play:
+                    if (Controls.PausePressed) paused = !paused;
+                    else if (paused && Controls.StartPressed) paused = false;
+                    if (paused) { if (Controls.SetupPressed) setup.Show(); }
+                    else Step(dt);
+                    break;
+            }
+        }
+
+        EnsureWorld();
+        UpdateAO();
+        UpdateExplosions(dt);
+        Sync();
+    }
+
+    // ------------------------------------------------------------------------------------
+    //  game step (ported 1:1 from the original web version)
+    // ------------------------------------------------------------------------------------
+    void Step(float dt)
+    {
+        diff = Mathf.Min(1 + (cf - World.F0) / 900f, 4.5f);
+        stage = (int)diff;
+        sc = 2.8f + (diff - 1) * .3f;
+        if (stage > lastStage) { lastStage = stage; Say("STAGE " + stage, 2.5f); }
+        cf += sc * dt;
+        if (msgT > 0) msgT -= dt;
+        UpdateAO();
+
+        if (alive) UpdatePlayer(dt);
+        else
+        {
+            deadT -= dt;
+            if (deadT <= 0)
+            {
+                if (lives > 0) Respawn();
+                else { state = St.Over; overT = 0; Sfx.StopEngine(); }
+            }
+        }
+
+        // player bullets
+        for (int i = bullets.Count - 1; i >= 0; i--)
+        {
+            var b = bullets[i];
+            b.f += b.df * dt; b.life -= dt;
+            foreach (var e in enemies)
+            {
+                if (!e.dead && Mathf.Abs(b.l - e.l) < 1f && Mathf.Abs(b.f - e.f) < 1.3f && Mathf.Abs(b.alt - e.alt) < .75f)
+                {
+                    e.dead = true; b.life = 0;
+                    AddExpl(e.l, e.f, e.alt, 1.5f, .7f); Sfx.Play("boom"); AddScore(200, e.l, e.f, e.alt);
+                    break;
+                }
+            }
+            if (b.life > 0)
+            {
+                foreach (var o in ao)
+                {
+                    if (!o.alive) continue;
+                    float h = World.Height(o.d.t);
+                    if (World.Points(o.d.t) > 0 && b.alt < h + .5f && Mathf.Abs(b.l - o.d.l) < .8f && Mathf.Abs(b.f - o.d.f) < .9f)
+                    { b.life = 0; KillObj(o); break; }
+                }
+            }
+            if (b.life <= 0) { Destroy(b.go); bullets.RemoveAt(i); }
+        }
+        ReapEnemies();
+
+        // bombs
+        for (int i = bombs.Count - 1; i >= 0; i--)
+        {
+            var b = bombs[i];
+            b.vz += 8.75f * dt; b.alt -= b.vz * dt; b.f += b.df * dt;
+            if (b.alt <= 0)
+            {
+                bool water = World.TileAt(Mathf.RoundToInt(b.l), Mathf.RoundToInt(b.f)) == Tile.Water;
+                AddExpl(b.l, b.f, 0, water ? .8f : 1.2f, .5f);
+                Sfx.Play("small");
+                foreach (var o in ao)
+                    if (o.alive && World.Points(o.d.t) > 0 && Mathf.Sqrt((o.d.l - b.l) * (o.d.l - b.l) + (o.d.f - b.f) * (o.d.f - b.f)) < 1.7f) KillObj(o);
+                Destroy(b.go); Destroy(b.sh); bombs.RemoveAt(i);
+            }
+        }
+
+        // enemy planes
+        spawnT -= dt;
+        if (spawnT <= 0)
+        {
+            spawnT = Mathf.Max(1.8f, 5.5f - diff * .9f) * (.7f + Random.value * .6f);
+            int n = diff > 2.2f && Random.value < .4f ? 2 : 1;
+            for (int i = 0; i < n; i++)
+            {
+                float ealt = 1f + Random.value * 4.2f, sx, sy;
+                if (Random.value < .5f) { sx = 338; sy = 30 + Random.value * 100; }
+                else { sx = 170 + Random.value * 160; sy = ealt * 8f - 14; }
+                float l, f; ToLF(sx + i * 18, sy - i * 9, out l, out f);
+                var m = Models.Plane(Models.Hex("#9A6759"), Models.Hex("#68372B"), Models.Hex("#B8C76F"), true);
+                enemies.Add(new Enemy { l = l, f = f, alt = ealt, vf = -(5 + diff * .4f), cd = 1 + Random.value * 1.5f, go = m.root, sh = m.shadow });
+            }
+        }
+        foreach (var e in enemies)
+        {
+            e.f += e.vf * dt;
+            float home = diff > 1.5f ? .55f : .25f;
+            if (e.f > pf + 3) e.l += Mathf.Clamp((pl - e.l) * home, -1.6f, 1.6f) * dt;
+            if (diff > 2) e.alt += Mathf.Clamp(alt - e.alt, -1f, 1f) * dt;
+            e.cd -= dt;
+            if (alive && e.cd <= 0 && e.f > pf + 2 && e.f - pf < 14 && Mathf.Abs(e.l - pl) < 2.8f)
+            {
+                e.cd = 1.2f + Random.value * 1.4f - diff * .1f;
+                float t = (e.f - pf) / (11 + sc);
+                ebul.Add(new EBul { l = e.l, f = e.f - .8f, alt = e.alt, dl = (pl - e.l) / t, df = -11, dz = (alt - e.alt) / t, life = t + .8f, go = Bullet(Models.Hex("#FF8888"), .17f) });
+                Sfx.Play("gun", .6f);
+            }
+            if (alive && Mathf.Abs(e.l - pl) < 1.1f && Mathf.Abs(e.f - pf) < 1.3f && Mathf.Abs(e.alt - alt) < .9f)
+            {
+                e.dead = true; AddExpl(e.l, e.f, e.alt, 1.5f, .7f); Sfx.Play("boom"); Hurt(55);
+            }
+            if (e.f < cf - 26) e.dead = true;
+        }
+        ReapEnemies();
+
+        // anti-aircraft guns
+        if (alive)
+        {
+            foreach (var o in ao)
+            {
+                if (o.d.t != ObjType.AA || !o.alive) continue;
+                float dx = o.d.f - cf;
+                if (dx < -4 || dx > 22) continue;
+                o.cd -= dt;
+                float D = Mathf.Sqrt((pl - o.d.l) * (pl - o.d.l) + (pf - o.d.f) * (pf - o.d.f));
+                if (o.cd <= 0 && D > 3 && D < 22)
+                {
+                    o.cd = Mathf.Max(.9f, 2.4f - diff * .3f) + Random.value * 1.2f;
+                    float sp = 8.5f, t = D / sp, tf = pf + sc * t;
+                    ebul.Add(new EBul { l = o.d.l, f = o.d.f, alt = .6f, dl = (pl - o.d.l) / t, df = (tf - o.d.f) / t, dz = (alt - .6f) / t, life = t + .5f, flak = true, go = Bullet(Color.white, .3f) });
+                    Sfx.Play("flak", .7f);
+                }
+            }
+        }
+
+        // enemy bullets
+        for (int i = ebul.Count - 1; i >= 0; i--)
+        {
+            var b = ebul[i];
+            b.l += b.dl * dt; b.f += b.df * dt; b.alt += b.dz * dt; b.life -= dt;
+            if (alive && Mathf.Abs(b.l - pl) < .8f && Mathf.Abs(b.f - pf) < .9f && Mathf.Abs(b.alt - alt) < .75f) { b.life = 0; Hurt(b.flak ? 22 : 14); }
+            if (b.life <= 0) { Destroy(b.go); ebul.RemoveAt(i); }
+        }
+
+        for (int i = pops.Count - 1; i >= 0; i--) { pops[i].t += dt; pops[i].alt += 1.7f * dt; if (pops[i].t > 1.1f) pops.RemoveAt(i); }
+        Sfx.EnginePitch(.95f + alt * .04f + (landed ? 0 : .1f));
+    }
+
+    void UpdatePlayer(float dt)
+    {
+        inv = Mathf.Max(0, inv - dt); cdG -= dt; cdB -= dt;
+        px = Mathf.Clamp(px + Controls.Move.x * 95f * dt, 14, 306);
+        py = Mathf.Clamp(py - Controls.Move.y * 60f * dt, 64, 166);
+        if (fuel <= 0 && !landed) alt -= 2.5f * dt;
+        else alt += Controls.Alt * 4.5f * dt;
+        alt = Mathf.Min(alt, 5.8f);
+        ToLF(px, py, out pl, out pf);
+        bool rw = World.InRunway(Mathf.RoundToInt(pl), Mathf.RoundToInt(pf));
+
+        if (alt <= 0)
+        {
+            alt = 0;
+            if (rw) { if (!landed) { landed = true; Say("LANDED - REFUELING", 2.5f); Sfx.Play("land"); } }
+            else Crash();
+        }
+        else landed = false;
+        if (alive && landed && !rw) Crash();
+        if (!alive) return;
+
+        if (landed)
+        {
+            float was = fuel;
+            fuel = Mathf.Min(100, fuel + 22 * dt);
+            hp = Mathf.Min(100, hp + 12 * dt);
+            if (was < 100 && fuel >= 100) Say("READY - TAKE OFF", 2f);
+            lowFuelWarned = false;
+        }
+        else
+        {
+            fuel = Mathf.Max(0, fuel - .95f * dt);
+            if (fuel <= 0 && msgS != "OUT OF FUEL!") Say("OUT OF FUEL!", 3f);
+            else if (fuel < 25 && !lowFuelWarned) { lowFuelWarned = true; Say("FUEL LOW", 2f); }
+            if (fuel > 40) lowFuelWarned = false;
+
+            if (Controls.Fire && cdG <= 0)
+            {
+                cdG = .11f;
+                bullets.Add(new Bul { l = pl, f = pf + .6f, alt = alt + .12f, df = 16, life = .75f, go = Bullet(Models.Hex("#FFFF99"), .16f) });
+                Sfx.Play("gun", .5f);
+            }
+            if (Controls.Bomb && cdB <= 0)
+            {
+                cdB = .45f;
+                var go = Models.Prim(PrimitiveType.Sphere, null, Vector3.zero, new Vector3(.22f, .22f, .38f), new Color(.08f, .08f, .08f), default(Vector3), false);
+                bombs.Add(new BombE { l = pl, f = pf + .3f, alt = alt, vz = 0, df = sc + 1.2f, go = go, sh = Models.Disc(.3f) });
+                Sfx.Play("bomb", .7f);
+            }
+        }
+
+        foreach (var o in ao)
+        {
+            if (!o.alive) continue;
+            float h = World.Height(o.d.t);
+            if (h > 0 && alt < h && Mathf.Abs(pl - o.d.l) < .55f && Mathf.Abs(pf - o.d.f) < .55f) { Crash(); break; }
+        }
+    }
+
+    void Respawn()
+    {
+        px = OX; py = 125; alt = 3.7f; landed = false; alive = true; inv = 3; hp = 100;
+        fuel = Mathf.Max(fuel, 60);
+        foreach (var b in ebul) Destroy(b.go);
+        ebul.Clear();
+        foreach (var e in enemies)
+        {
+            float sx = OX + (e.l + e.f - cf) * 8, sy = OY + (e.l - e.f + cf) * 4;
+            if (sx > 40 && sx < 280 && sy > 40 && sy < 170) e.dead = true;
+        }
+        ReapEnemies();
+        Sfx.StartEngine();
+    }
+
+    void Crash()
+    {
+        if (!alive) return;
+        alive = false; deadT = 2.4f; lives--;
+        AddExpl(pl, pf, alt, 2.2f, .9f);
+        Sfx.Play("boom"); Sfx.StopEngine();
+        Controls.Rumble(1f, 1f, .7f);
+    }
+
+    void Hurt(float d)
+    {
+        if (inv > 0 || !alive) return;
+        hp -= d; inv = .6f;
+        Sfx.Play("hit");
+        Controls.Rumble(.4f, .9f, .25f);
+        if (hp <= 0) { hp = 0; Crash(); }
+    }
+
+    void AddScore(int n, float l, float f, float a)
+    {
+        score += n;
+        pops.Add(new Pop { l = l, f = f, alt = a, s = n.ToString() });
+        if (score > hi) { hi = score; PlayerPrefs.SetInt("BlueAceHi", hi); }
+        if (score >= nextLife) { nextLife += 5000; lives++; Say("EXTRA PLANE!", 2f); Sfx.Play("life"); }
+    }
+
+    void KillObj(Obj o)
+    {
+        if (!o.alive) return;
+        o.alive = false;
+        int pts = World.Points(o.d.t);
+        float h = World.Height(o.d.t);
+        if (pts > 0) AddScore(pts, o.d.l, o.d.f, h);
+        bool fuelT = o.d.t == ObjType.Fuel;
+        AddExpl(o.d.l, o.d.f, h * .5f, fuelT ? 1.8f : o.d.t == ObjType.Ship ? 1.5f : 1f, fuelT ? .8f : .55f);
+        Sfx.Play(fuelT ? "boom" : "small");
+        Controls.Rumble(.2f, .45f, .12f);
+        var pos = o.go.transform.position;
+        Destroy(o.go);
+        o.go = Models.Ruin();
+        o.go.transform.position = pos;
+        if (fuelT)
+            foreach (var q in ao)
+                if (q.alive && q != o && q.d.t != ObjType.Tree && Mathf.Sqrt((q.d.l - o.d.l) * (q.d.l - o.d.l) + (q.d.f - o.d.f) * (q.d.f - o.d.f)) < 2.6f) KillObj(q);
+    }
+
+    void ReapEnemies()
+    {
+        for (int i = enemies.Count - 1; i >= 0; i--)
+            if (enemies[i].dead) { Destroy(enemies[i].go); Destroy(enemies[i].sh); enemies.RemoveAt(i); }
+    }
+
+    GameObject Bullet(Color c, float r)
+    {
+        return Models.Prim(PrimitiveType.Sphere, null, Vector3.zero, Vector3.one * r, c, default(Vector3), false);
+    }
+
+    // ---- explosions -----------------------------------------------------------------------
+    void AddExpl(float l, float f, float a, float r, float d)
+    {
+        var e = new Expl { l = l, f = f, alt = a, r = r, d = d, go = new GameObject("Explosion") };
+        e.s = new Transform[4]; e.m = new Material[4];
+        for (int i = 0; i < 4; i++)
+        {
+            var g = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            Destroy(g.GetComponent<Collider>());
+            g.transform.SetParent(e.go.transform, false);
+            var rend = g.GetComponent<Renderer>();
+            rend.shadowCastingMode = ShadowCastingMode.Off;
+            e.m[i] = new Material(rend.sharedMaterial);
+            rend.sharedMaterial = e.m[i];
+            e.s[i] = g.transform;
+        }
+        expls.Add(e);
+    }
+
+    static readonly Color[] ExplEarly = { new Color32(0x68, 0x37, 0x2B, 255), new Color32(0xE0, 0x80, 0x30, 255), new Color32(0xF8, 0xE0, 0x60, 255), Color.white };
+    static readonly Color[] ExplLate = { new Color32(0x44, 0x44, 0x44, 255), new Color32(0x68, 0x37, 0x2B, 255), new Color32(0xE0, 0x80, 0x30, 255), new Color32(0xE0, 0x80, 0x30, 255) };
+    static readonly float[] ExplK = { 1f, .8f, .58f, .3f };
+
+    void UpdateExplosions(float dt)
+    {
+        for (int i = expls.Count - 1; i >= 0; i--)
+        {
+            var e = expls[i];
+            e.t += dt;
+            if (e.t >= e.d) { KillExpl(e); expls.RemoveAt(i); continue; }
+            float p = e.t / e.d;
+            float r = Mathf.Max(.2f, e.r * Mathf.Sin(Mathf.Min(1f, p) * Mathf.PI * .55f + .35f));
+            e.go.transform.position = new Vector3(e.l, e.alt + r * .5f, e.f);
+            var cols = p < .55f ? ExplEarly : ExplLate;
+            for (int k = 0; k < 4; k++)
+            {
+                e.s[k].localScale = Vector3.one * r * 2f * ExplK[k];
+                e.m[k].color = cols[k];
+            }
+        }
+    }
+
+    void KillExpl(Expl e)
+    {
+        foreach (var m in e.m) if (m) Destroy(m);
+        Destroy(e.go);
+    }
+
+    // ------------------------------------------------------------------------------------
+    //  world streaming
+    // ------------------------------------------------------------------------------------
+    void EnsureWorld()
+    {
+        // terrain: 32x32-tile textured quads
+        int z0 = Mathf.FloorToInt((cf - 45) / 32f), z1 = Mathf.FloorToInt((cf + 55) / 32f);
+        for (int cz = z0; cz <= z1; cz++)
+            for (int cx = -2; cx <= 1; cx++)
+            {
+                long key = ((long)cx << 32) ^ (uint)cz;
+                if (!terrain.ContainsKey(key)) terrain[key] = MakeTerrain(cx, cz);
+            }
+        var drop = new List<long>();
+        foreach (var kv in terrain)
+        {
+            int cz = (int)(kv.Key & 0xFFFFFFFF);
+            if (cz < z0 - 1) drop.Add(kv.Key);
+        }
+        foreach (var k in drop)
+        {
+            var c = terrain[k];
+            Destroy(c.go); Destroy(c.tex); Destroy(c.mat);
+            terrain.Remove(k);
+        }
+
+        // objects: chunks of 16 tiles
+        int k0 = Mathf.FloorToInt((cf - 30) / 16f), k1 = Mathf.FloorToInt((cf + 42) / 16f);
+        for (int k = k0; k <= k1; k++)
+            if (!objChunks.ContainsKey(k))
+            {
+                var list = new List<Obj>();
+                foreach (var d in World.GenObjects(k))
+                {
+                    var o = new Obj { d = d, cd = d.cd };
+                    o.go = Models.Make(d.t, d.ph);
+                    o.go.transform.position = new Vector3(d.l, 0, d.f);
+                    if (d.t == ObjType.AA) o.turret = o.go.transform.Find("Turret");
+                    list.Add(o);
+                }
+                objChunks[k] = list;
+            }
+        var old = new List<int>();
+        foreach (var kv in objChunks) if (kv.Key < k0 - 2) old.Add(kv.Key);
+        foreach (var k in old) { foreach (var o in objChunks[k]) Destroy(o.go); objChunks.Remove(k); }
+    }
+
+    TChunk MakeTerrain(int cx, int cz)
+    {
+        const int N = 32, T8 = World.TexPerTile, S = N * T8;
+        var px = new Color32[S * S];
+        for (int j = 0; j < N; j++)
+            for (int i = 0; i < N; i++)
+            {
+                Tile t = World.TileAt(cx * N + i, cz * N + j);
+                for (int y = 0; y < T8; y++)
+                    for (int x = 0; x < T8; x++)
+                        px[(j * T8 + y) * S + i * T8 + x] = World.Pix(t, x, y);
+            }
+        var tex = new Texture2D(S, S, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+        tex.SetPixels32(px);
+        tex.Apply(false, true);
+        var go = new GameObject("Terrain " + cx + "," + cz);
+        go.AddComponent<MeshFilter>().sharedMesh = Models.Quad();
+        var mr = go.AddComponent<MeshRenderer>();
+        var mat = Models.Mat(Color.white, tex);
+        mr.sharedMaterial = mat;
+        mr.shadowCastingMode = ShadowCastingMode.Off;
+        go.transform.position = new Vector3(cx * N - .5f, 0, cz * N - .5f);
+        return new TChunk { go = go, tex = tex, mat = mat };
+    }
+
+    void UpdateAO()
+    {
+        ao.Clear();
+        int k0 = Mathf.FloorToInt((cf - 26) / 16f), k1 = Mathf.FloorToInt((cf + 26) / 16f);
+        for (int k = k0; k <= k1; k++)
+        {
+            List<Obj> list;
+            if (objChunks.TryGetValue(k, out list)) ao.AddRange(list);
+        }
+    }
+
+    // ------------------------------------------------------------------------------------
+    //  visuals
+    // ------------------------------------------------------------------------------------
+    void Sync()
+    {
+        // camera follows the scroll position
+        cam.transform.position = new Vector3(0, 0, cf) - cam.transform.forward * 80f;
+
+        bool show = state == St.Play ? alive : state == St.Title;
+        if (state == St.Title) { px = 200; py = 120; alt = 3.2f + Mathf.Sin(T * 2f) * .25f; }
+        ToLF(px, py, out pl, out pf);
+        bool vis = show && (inv <= 0 || ((int)(T * 14)) % 2 == 0);
+        plane.root.SetActive(vis);
+        pShadow.SetActive(show);
+        if (show)
+        {
+            float bank = state == St.Play ? -Controls.Move.x * 18f : 0;
+            plane.root.transform.position = new Vector3(pl, alt + .3f, pf);
+            plane.root.transform.rotation = Quaternion.Euler(0, 0, bank);
+            pShadow.transform.position = new Vector3(pl, 0, pf);
+            plane.prop.localRotation = Quaternion.Euler(0, 0, T * 1500f);
+        }
+
+        foreach (var e in enemies)
+        {
+            e.go.transform.position = new Vector3(e.l, e.alt + .3f, e.f);
+            e.sh.transform.position = new Vector3(e.l, 0, e.f);
+            e.sh.transform.rotation = Quaternion.Euler(0, 180, 0);
+        }
+        foreach (var b in bullets) b.go.transform.position = new Vector3(b.l, b.alt + .3f, b.f);
+        foreach (var b in ebul) b.go.transform.position = new Vector3(b.l, b.alt + .3f, b.f);
+        foreach (var b in bombs)
+        {
+            b.go.transform.position = new Vector3(b.l, b.alt + .3f, b.f);
+            b.sh.transform.position = new Vector3(b.l, 0, b.f);
+        }
+
+        // gun turrets track the player; muzzle flashes are implied by the flak shell
+        foreach (var o in ao)
+        {
+            if (o.d.t != ObjType.AA || !o.alive || o.turret == null) continue;
+            var dir = new Vector3(pl - o.d.l, 0, pf - o.d.f);
+            if (dir.sqrMagnitude > .01f) o.turret.rotation = Quaternion.LookRotation(dir.normalized, Vector3.up);
+        }
+    }
+
+    // ------------------------------------------------------------------------------------
+    //  HUD / menus (IMGUI)
+    // ------------------------------------------------------------------------------------
+    void OnGUI()
+    {
+        Ui.Begin();
+        float W = Ui.W;
+
+        // HUD strip (bottom 12% of the screen; the 3D camera does not draw there)
+        float hy = Ui.H * .88f;
+        Ui.Box(new Rect(0, hy, W, Ui.H - hy), Color.black);
+        Ui.Box(new Rect(0, hy, W, 2), Ui.LBlue);
+        Ui.Text("SCORE " + score.ToString("000000"), 14, hy + 8, 20, Ui.White);
+        Ui.Text("HI " + hi.ToString("000000"), 230, hy + 8, 20, Ui.Yellow);
+        Ui.Text("STAGE " + Mathf.Max(1, state == St.Title ? 1 : stage), 400, hy + 8, 20, Ui.Cyan);
+        Ui.Text("PLANES x" + Mathf.Max(0, lives), 560, hy + 8, 20, Ui.White);
+        if (Controls.PadConnected) Ui.Text("PAD", W - 70, hy + 8, 20, Ui.LGreen);
+        if (Sfx.Muted) Ui.Text("MUTE", W - 140, hy + 8, 20, Ui.Red);
+        Bar(14, hy + 42, 52, "FUEL", fuel / 100f, fuel < 25 && ((int)(T * 4)) % 2 == 0 ? Ui.Red : Ui.Yellow);
+        Bar(280, hy + 42, 96, "DAMAGE", (100 - hp) / 100f, hp < 30 && ((int)(T * 4)) % 2 == 0 ? Ui.White : Ui.Red);
+        Bar(560, hy + 42, 40, "ALT", alt / 5.8f, Ui.Cyan);
+
+        if (state == St.Play)
+        {
+            if (msgT > 0 && msgS.Length > 0 && (msgT > .5f || ((int)(T * 12)) % 2 == 0)) Ui.TextC(msgS, 90, 34, Ui.White);
+            if (!landed && alive)
+                for (int s = 0; s < 6; s++)
+                {
+                    var r = World.RwOf(s);
+                    if (r.st + 14 > cf && r.st - cf < 40 && r.st - cf > -14)
+                    {
+                        if (((int)(T * 3)) % 2 == 0) Ui.TextC("AIRFIELD AHEAD", 40, 22, Ui.Yellow);
+                        break;
+                    }
+                }
+            foreach (var p in pops)
+            {
+                Vector3 sp = cam.WorldToScreenPoint(new Vector3(p.l, p.alt + .6f + p.t * 1.5f, p.f));
+                Ui.Text(p.s, new Rect(sp.x / Ui.Scale - 40, (Screen.height - sp.y) / Ui.Scale - 10, 80, 24), 18, Ui.White, TextAnchor.UpperCenter);
+            }
+            if (paused && !setup.Open)
+            {
+                Ui.Box(new Rect(0, 0, W, hy), new Color(0, 0, 0, .6f));
+                Ui.TextC("PAUSED", 200, 80, Ui.White);
+                Ui.TextC("PRESS START / P TO RESUME", 320, 22, Ui.Yellow);
+                Ui.TextC("Y / C : CONTROLLER SETUP", 355, 20, Ui.Cyan);
+            }
+        }
+        else if (state == St.Title && !setup.Open) DrawTitle(hy);
+        else if (state == St.Over && !setup.Open)
+        {
+            Ui.Box(new Rect(0, 130, W, 260), new Color(0, 0, 0, .55f));
+            Ui.TextC("GAME OVER", 150, 90, Ui.Red);
+            Ui.TextC("SCORE " + score.ToString("000000"), 270, 40, Ui.White);
+            if (score >= hi && score > 0) Ui.TextC("NEW HIGH SCORE!", 320, 24, Ui.Yellow);
+            if (overT > 1.5f && ((int)(T * 2)) % 2 == 0) Ui.TextC("PRESS START", 350, 22, Ui.Cyan);
+        }
+
+        if (setup.Open) setup.Draw();
+    }
+
+    void Bar(float x, float y, float labelW, string label, float v, Color c)
+    {
+        Ui.Text(label, x, y - 4, 18, Ui.White);
+        float bx = x + labelW + 18, bw = 150;
+        Ui.Box(new Rect(bx - 2, y - 2, bw + 4, 22), Ui.DGrey);
+        Ui.Box(new Rect(bx, y, bw, 18), Color.black);
+        Ui.Box(new Rect(bx, y, bw * Mathf.Clamp01(v), 18), c);
+    }
+
+    void DrawTitle(float hy)
+    {
+        Ui.Box(new Rect(0, 30, Ui.W, hy - 60), new Color(.21f, .16f, .47f, .66f));
+        Ui.TextC("THE BLUE ACE", 52, 110, Ui.White);
+        Ui.Box(new Rect(Ui.W * .5f - 360, 180, 720, 3), Ui.LBlue);
+        Ui.TextC("AN ISOMETRIC SKY-HIGH HOMAGE TO THE C64 CLASSIC", 192, 20, Ui.Cyan);
+        string[] kb = { "KEYBOARD", "ARROWS  MOVE", "A / Z  CLIMB / DIVE", "SPACE  GUN", "B OR X  BOMBS", "P PAUSE   M MUTE" };
+        string[] pad = { "CONTROLLER", "LEFT STICK  MOVE", "RB / LB  CLIMB / DIVE", "A  GUN", "X  BOMBS", "START  PAUSE" };
+        for (int i = 0; i < kb.Length; i++)
+        {
+            Ui.Text(kb[i], Ui.W * .5f - 340, 236 + i * 28, i == 0 ? 20 : 18, i == 0 ? Ui.Yellow : Ui.White);
+            Ui.Text(pad[i], Ui.W * .5f + 40, 236 + i * 28, i == 0 ? 20 : 18, i == 0 ? Ui.Yellow : Ui.LGreen);
+        }
+        Ui.TextC("LAND ON AIRFIELDS TO REFUEL   FLY LOW TO STRAFE GROUND TARGETS", 414, 17, Ui.LGreen);
+        if (((int)(T * 2)) % 2 == 0) Ui.TextC("PRESS SPACE OR START TO PLAY", 448, 26, Ui.Yellow);
+        Ui.TextC(Controls.InputSystemActive ? "C / Y BUTTON : CONTROLLER SETUP" : "C : CONTROLS  (ENABLE INPUT SYSTEM FOR CONTROLLER)", 484, 20, Ui.Cyan);
+    }
+}

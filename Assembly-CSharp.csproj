@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Visual Studio project for the game scripts. It compiles against the Unity install so you get
+    IntelliSense and error checking in Visual Studio 2026. Unity itself ignores this file and
+    regenerates its own project files when you open the folder in the Unity Editor.
+    If your Unity is installed elsewhere, change UnityEditorDir below.
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <AssemblyName>Assembly-CSharp</AssemblyName>
+    <RootNamespace></RootNamespace>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <NoWarn>$(NoWarn);CS0649;CS0414;CS0169</NoWarn>
+    <UnityEditorDir Condition="'$(UnityEditorDir)' == ''">C:\Program Files\Unity\Hub\Editor\6000.6.12f1\Editor</UnityEditorDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Assets\Scripts\**\*.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="$(UnityEditorDir)\Data\Managed\UnityEngine\*.dll">
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+</Project>

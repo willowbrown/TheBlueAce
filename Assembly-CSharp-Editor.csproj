@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <AssemblyName>Assembly-CSharp-Editor</AssemblyName>
+    <RootNamespace></RootNamespace>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);UNITY_EDITOR</DefineConstants>
+    <UnityEditorDir Condition="'$(UnityEditorDir)' == ''">C:\Program Files\Unity\Hub\Editor\6000.6.12f1\Editor</UnityEditorDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Assets\Editor\**\*.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- this folder holds both the UnityEngine.* and UnityEditor.* module assemblies -->
+    <Reference Include="$(UnityEditorDir)\Data\Managed\UnityEngine\*.dll"><Private>false</Private></Reference>
+    <ProjectReference Include="Assembly-CSharp.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,123 @@
+#if UNITY_EDITOR
+using System.IO;
+using UnityEditor;
+using UnityEditor.Build.Reporting;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+
+/// <summary>
+/// Editor helpers:
+///  * offers to switch the project to the Input System (needed for controller support)
+///  * adds a "The Blue Ace" menu with a one-click Windows build
+/// </summary>
+[InitializeOnLoad]
+public static class ProjectSetup
+{
+    const string Asked = "BlueAce.AskedInputSystem";
+
+    static ProjectSetup() { EditorApplication.delayCall += CheckInputSystem; }
+
+    static void CheckInputSystem()
+    {
+        if (Application.isBatchMode || SessionState.GetBool(Asked, false)) return;
+        SessionState.SetBool(Asked, true);
+#if !ENABLE_INPUT_SYSTEM
+        // ENABLE_INPUT_SYSTEM is only defined when "Active Input Handling" includes the new Input System.
+        if (EditorUtility.DisplayDialog("The Blue Ace - controller support",
+                "Controller support needs 'Active Input Handling' set to 'Both' (or 'Input System Package').\n\n" +
+                "Switch it now? Unity will restart the editor.", "Switch and restart", "Keyboard only"))
+        {
+            SetInputHandling(2);
+        }
+#endif
+    }
+
+    [MenuItem("The Blue Ace/Enable controller support (Input System)")]
+    static void EnableMenu() { SetInputHandling(2); }
+
+    static void SetInputHandling(int value)
+    {
+        var assets = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/ProjectSettings.asset");
+        if (assets == null || assets.Length == 0) { Debug.LogError("Could not open ProjectSettings.asset"); return; }
+        var so = new SerializedObject(assets[0]);
+        var p = so.FindProperty("activeInputHandler");
+        if (p == null) { Debug.LogError("activeInputHandler not found in ProjectSettings"); return; }
+        p.intValue = value;
+        so.ApplyModifiedProperties();
+        AssetDatabase.SaveAssets();
+        EditorApplication.OpenProject(Directory.GetCurrentDirectory());
+    }
+
+    const string ScenePath = "Assets/Scenes/Main.unity";
+
+    static void PrepareBuild()
+    {
+        if (!File.Exists(ScenePath))
+        {
+            Directory.CreateDirectory("Assets/Scenes");
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            EditorSceneManager.SaveScene(scene, ScenePath);
+        }
+        EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
+        PlayerSettings.productName = "The Blue Ace";
+        PlayerSettings.companyName = "WilBrown Creative";
+        PlayerSettings.defaultScreenWidth = 1280;
+        PlayerSettings.defaultScreenHeight = 800;
+        PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
+        PlayerSettings.resizableWindow = true;
+        PlayerSettings.runInBackground = false;
+    }
+
+    static BuildResult Build(string dir)
+    {
+        PrepareBuild();
+        var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+        {
+            scenes = new[] { ScenePath },
+            locationPathName = Path.Combine(dir, "TheBlueAce.exe"),
+            target = BuildTarget.StandaloneWindows64,
+            options = BuildOptions.None
+        });
+        return report.summary.result;
+    }
+
+    [MenuItem("The Blue Ace/Build Windows player")]
+    static void BuildWindows()
+    {
+        string dir = EditorUtility.SaveFolderPanel("Choose a folder for the build", "", "");
+        if (string.IsNullOrEmpty(dir)) return;
+        var result = Build(dir);
+        if (result == BuildResult.Succeeded) EditorUtility.RevealInFinder(dir);
+        else Debug.LogError("Build failed: " + result);
+    }
+
+    // ---- command line: Unity.exe -batchmode -quit -projectPath . -executeMethod ProjectSetup.BuildCli -blueOut <dir>
+    static string Arg(string name)
+    {
+        var a = System.Environment.GetCommandLineArgs();
+        for (int i = 0; i < a.Length - 1; i++) if (a[i] == name) return a[i + 1];
+        return null;
+    }
+
+    public static void BuildCli()
+    {
+        string dir = Arg("-blueOut");
+        if (string.IsNullOrEmpty(dir)) { Debug.LogError("Pass -blueOut <folder>"); EditorApplication.Exit(2); return; }
+        var result = Build(dir);
+        Debug.Log("BUILD RESULT: " + result);
+        EditorApplication.Exit(result == BuildResult.Succeeded ? 0 : 1);
+    }
+
+    /// <summary>Sets Active Input Handling to Both without restarting (for command-line use).</summary>
+    public static void EnableInputCli()
+    {
+        var assets = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/ProjectSettings.asset");
+        var so = new SerializedObject(assets[0]);
+        so.FindProperty("activeInputHandler").intValue = 2;
+        so.ApplyModifiedProperties();
+        PrepareBuild();
+        AssetDatabase.SaveAssets();
+        EditorApplication.Exit(0);
+    }
+}
+#endif
