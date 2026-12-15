@@ -47,8 +47,9 @@ Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\The Blue Ace"; Filename: "{app}\TheBlueAce.exe"; IconFilename: "{app}\TheBlueAce.exe"
-Name: "{autodesktop}\The Blue Ace"; Filename: "{app}\TheBlueAce.exe"; IconFilename: "{app}\TheBlueAce.exe"; Tasks: desktopicon
+; Shortcuts start the game through cmd: a game started straight from a .lnk freezes during start-up (no window, only a background process).
+Name: "{autoprograms}\The Blue Ace"; Filename: "{sys}\cmd.exe"; Parameters: "/c start """" ""{app}\TheBlueAce.exe"""; WorkingDir: "{app}"; IconFilename: "{app}\TheBlueAce.exe"; Flags: runminimized
+Name: "{autodesktop}\The Blue Ace"; Filename: "{sys}\cmd.exe"; Parameters: "/c start """" ""{app}\TheBlueAce.exe"""; WorkingDir: "{app}"; IconFilename: "{app}\TheBlueAce.exe"; Flags: runminimized; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\TheBlueAce.exe"; Description: "Start The Blue Ace"; Flags: nowait postinstall skipifsilent
