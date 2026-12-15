@@ -51,6 +51,19 @@ public static class Models
         return m;
     }
 
+    /// <summary>A fresh, matte material that can glow (emission) - used by explosion particles.</summary>
+    public static Material Glow(Color c, bool emissive)
+    {
+        var m = NewMat(c, null);
+        if (m.HasProperty("_EmissionColor"))
+        {
+            m.EnableKeyword("_EMISSION");
+            m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+            m.SetColor("_EmissionColor", emissive ? c : Color.black);
+        }
+        return m;
+    }
+
     public static GameObject Prim(PrimitiveType t, Transform parent, Vector3 pos, Vector3 scale, Color c,
                                   Vector3 euler = default(Vector3), bool shadow = true)
     {

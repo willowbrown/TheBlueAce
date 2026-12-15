@@ -19,7 +19,7 @@ public class Game : MonoBehaviour
     class Bul { public float l, f, alt, df, life; public GameObject go; }
     class EBul { public float l, f, alt, dl, df, dz, life; public bool flak; public GameObject go; }
     class BombE { public float l, f, alt, vz, df; public bool dead; public GameObject go, sh; }
-    class Expl { public float l, f, alt, t, d, r; public GameObject go; public Transform[] s; public Material[] m; }
+    class Expl { public float l, f, alt, t, d, r, life; public GameObject go; public Light light; public List<Part> parts = new List<Part>(); }
     class Pop { public float l, f, alt, t; public string s; }
     class Obj { public ObjDef d; public GameObject go; public bool alive = true; public float cd; public Transform turret; }
     class TChunk { public GameObject go; public Texture2D tex; public Material mat; }
@@ -153,14 +153,16 @@ public class Game : MonoBehaviour
             if (shotT > 9f && shotIdx == 0) { Snap("play1"); shotIdx++; }
             if (shotT > 17f && shotIdx == 1) { Snap("play2"); shotIdx++; }
             if (shotT > 27f && shotIdx == 2) { Snap("play3"); shotIdx++; }
-            if (shotT > 36f && shotIdx == 3) { Snap("play4"); shotIdx++; }
-            if (shotT > 38f) { setup.Show(); shotPhase = 3; shotT = 0; }
+            if (shotT > 36f && shotIdx == 3) { Snap("play4"); shotIdx++; AddExpl(pl + 1.5f, pf + 11f, 1.6f, 2.2f, .9f); boomT = shotT; Sfx.Play("boom"); }
+            if (boomT > 0 && shotT > boomT + .3f && shotIdx == 4) { Snap("boom1"); shotIdx++; }
+            if (boomT > 0 && shotT > boomT + .75f && shotIdx == 5) { Snap("boom2"); shotIdx++; }
+            if (shotT > 39f) { setup.Show(); shotPhase = 3; shotT = 0; }
             return;
         }
         if (shotPhase == 3 && shotT > 1.5f) { Snap("setup"); shotPhase = 4; shotT = 0; return; }
         if (shotPhase == 4 && shotT > 2f) Application.Quit();
     }
-    int shotIdx;
+    int shotIdx; float boomT;
 
     void OnApplicationFocus(bool f) { if (!f && state == St.Play && shotsDir == null) paused = true; }
     void OnDisable() { Controls.StopRumble(); Sfx.StopEngine(); }
@@ -513,27 +515,72 @@ public class Game : MonoBehaviour
     }
 
     // ---- explosions -----------------------------------------------------------------------
+    // Each explosion is a burst of particles: a white flash and shockwave, rolling fireballs that
+    // rise and cool from yellow to red, billowing dark smoke, and sparks that fall back to the ground.
+    class Part
+    {
+        public int kind;                  // 0 flash, 1 fire, 2 smoke, 3 spark, 4 ring
+        public Transform tr; public Material mat;
+        public Vector3 pos, vel; public float born, life, size;
+    }
+
     void AddExpl(float l, float f, float a, float r, float d)
     {
         var e = new Expl { l = l, f = f, alt = a, r = r, d = d, go = new GameObject("Explosion") };
-        e.s = new Transform[4]; e.m = new Material[4];
-        for (int i = 0; i < 4; i++)
+        e.go.transform.position = new Vector3(l, a, f);
+        Vector3 origin = Vector3.zero;
+        float fireLife = Mathf.Max(.5f, d * 1.5f);
+
+        e.parts.Add(MakePart(0, PrimitiveType.Sphere, e.go.transform, origin, Vector3.zero, 0f, .22f + .1f * r, r * 2.8f, Color.white));
+        if (a < 1.6f)
+            e.parts.Add(MakePart(4, PrimitiveType.Cylinder, e.go.transform, new Vector3(0, -a + .05f, 0), Vector3.zero, 0f, .5f, r * 1.1f, new Color(1f, .85f, .55f)));
+        int nf = 6 + Mathf.RoundToInt(r * 4f);
+        for (int i = 0; i < nf; i++)
         {
-            var g = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            Destroy(g.GetComponent<Collider>());
-            g.transform.SetParent(e.go.transform, false);
-            var rend = g.GetComponent<Renderer>();
-            rend.shadowCastingMode = ShadowCastingMode.Off;
-            e.m[i] = new Material(rend.sharedMaterial);
-            rend.sharedMaterial = e.m[i];
-            e.s[i] = g.transform;
+            var dir = Random.onUnitSphere; dir.y = Mathf.Abs(dir.y) * .8f + .15f;
+            e.parts.Add(MakePart(1, PrimitiveType.Sphere, e.go.transform, dir * r * .25f, dir * r * Random.Range(.9f, 2.6f), Random.value * .12f,
+                fireLife * Random.Range(.7f, 1.1f), r * Random.Range(.8f, 1.5f), new Color(1f, .9f, .5f)));
+        }
+        int ns = 5 + Mathf.RoundToInt(r * 3f);
+        for (int i = 0; i < ns; i++)
+        {
+            var dir = Random.onUnitSphere; dir.y = Mathf.Abs(dir.y) * .6f + .35f;
+            e.parts.Add(MakePart(2, PrimitiveType.Sphere, e.go.transform, dir * r * .3f, dir * r * Random.Range(.4f, 1.1f) + Vector3.up * Random.Range(.5f, 1.3f),
+                .12f + Random.value * .25f, d * Random.Range(2f, 3f), r * Random.Range(.9f, 1.6f), new Color(.14f, .13f, .13f)));
+        }
+        int nk = 8 + Mathf.RoundToInt(r * 6f);
+        for (int i = 0; i < nk; i++)
+        {
+            var dir = Random.onUnitSphere; dir.y = Mathf.Abs(dir.y) * .9f + .4f;
+            e.parts.Add(MakePart(3, PrimitiveType.Cube, e.go.transform, origin, dir * Random.Range(3f, 7f) * (.6f + r * .3f), 0f,
+                Random.Range(.5f, 1.1f), Random.Range(.07f, .14f), new Color(1f, .8f, .3f)));
+        }
+        e.life = d * 3f + .3f;
+        if (expls.Count < 5)
+        {
+            var lg = new GameObject("Flash"); lg.transform.SetParent(e.go.transform, false);
+            lg.transform.localPosition = new Vector3(0, .6f, 0);
+            e.light = lg.AddComponent<Light>();
+            e.light.type = LightType.Point; e.light.color = new Color(1f, .6f, .25f);
+            e.light.range = 7f + r * 5f; e.light.shadows = LightShadows.None;
         }
         expls.Add(e);
     }
 
-    static readonly Color[] ExplEarly = { new Color32(0x68, 0x37, 0x2B, 255), new Color32(0xE0, 0x80, 0x30, 255), new Color32(0xF8, 0xE0, 0x60, 255), Color.white };
-    static readonly Color[] ExplLate = { new Color32(0x44, 0x44, 0x44, 255), new Color32(0x68, 0x37, 0x2B, 255), new Color32(0xE0, 0x80, 0x30, 255), new Color32(0xE0, 0x80, 0x30, 255) };
-    static readonly float[] ExplK = { 1f, .8f, .58f, .3f };
+    Part MakePart(int kind, PrimitiveType prim, Transform parent, Vector3 pos, Vector3 vel, float born, float life, float size, Color c)
+    {
+        var g = GameObject.CreatePrimitive(prim);
+        Destroy(g.GetComponent<Collider>());
+        g.transform.SetParent(parent, false);
+        var rend = g.GetComponent<Renderer>();
+        rend.shadowCastingMode = ShadowCastingMode.Off; rend.receiveShadows = false;
+        var m = Models.Glow(c, kind != 2);
+        rend.sharedMaterial = m;
+        g.transform.localScale = Vector3.zero;
+        return new Part { kind = kind, tr = g.transform, mat = m, pos = pos, vel = vel, born = born, life = life, size = size };
+    }
+
+    static float Fade(float p, float from) { return p < from ? 1f : Mathf.Clamp01(1f - (p - from) / (1f - from)); }
 
     void UpdateExplosions(float dt)
     {
@@ -541,22 +588,65 @@ public class Game : MonoBehaviour
         {
             var e = expls[i];
             e.t += dt;
-            if (e.t >= e.d) { KillExpl(e); expls.RemoveAt(i); continue; }
-            float p = e.t / e.d;
-            float r = Mathf.Max(.2f, e.r * Mathf.Sin(Mathf.Min(1f, p) * Mathf.PI * .55f + .35f));
-            e.go.transform.position = new Vector3(e.l, e.alt + r * .5f, e.f);
-            var cols = p < .55f ? ExplEarly : ExplLate;
-            for (int k = 0; k < 4; k++)
+            if (e.t >= e.life) { KillExpl(e); expls.RemoveAt(i); continue; }
+            e.go.transform.position = new Vector3(e.l, e.alt, e.f);
+            if (e.light) e.light.intensity = 6f * Mathf.Clamp01(1f - e.t / (e.d * 1.1f)) * Mathf.Clamp01(1f - e.t / (e.d * 1.1f));
+            foreach (var p in e.parts)
             {
-                e.s[k].localScale = Vector3.one * r * 2f * ExplK[k];
-                e.m[k].color = cols[k];
+                float age = e.t - p.born;
+                if (age < 0 || age > p.life) { p.tr.localScale = Vector3.zero; continue; }
+                float u = age / p.life;
+                Color c; float s; Vector3 pos;
+                switch (p.kind)
+                {
+                    case 0:  // flash
+                        s = p.size * Mathf.Sqrt(u) * (1f - u);
+                        c = Color.Lerp(Color.white, new Color(1f, .85f, .4f), u);
+                        pos = p.pos;
+                        break;
+                    case 4:  // shockwave ring on the ground
+                        s = p.size * (.4f + u * 3.2f);
+                        c = Color.Lerp(new Color(1f, .9f, .6f), new Color(.5f, .35f, .2f), u) * Fade(u, .3f);
+                        pos = p.pos;
+                        p.tr.localScale = new Vector3(s, .03f, s);
+                        p.tr.localPosition = pos;
+                        SetGlow(p.mat, c, true);
+                        continue;
+                    case 1:  // fireball: rises and cools yellow -> orange -> red -> dark
+                        s = p.size * Mathf.Lerp(.45f, 1.15f, Mathf.Sqrt(u)) * Fade(u, .55f);
+                        c = u < .35f ? Color.Lerp(new Color(1f, .95f, .6f), new Color(1f, .55f, .1f), u / .35f)
+                                     : Color.Lerp(new Color(1f, .55f, .1f), new Color(.35f, .08f, .03f), (u - .35f) / .65f);
+                        pos = p.pos + p.vel * (age * (1f - u * .5f)) + Vector3.up * (age * .6f);
+                        break;
+                    case 2:  // smoke: grows, drifts up, fades out by shrinking
+                        s = p.size * Mathf.Lerp(.5f, 1.4f, Mathf.Sqrt(u)) * Fade(u, .6f);
+                        c = Color.Lerp(new Color(.1f, .09f, .09f), new Color(.32f, .31f, .3f), u);
+                        pos = p.pos + p.vel * (age * (1f - u * .6f)) + Vector3.up * (age * .5f);
+                        break;
+                    default: // spark: ballistic, drops to the ground
+                        s = p.size * (1f - u * .6f);
+                        c = Color.Lerp(new Color(1f, .9f, .4f), new Color(1f, .35f, .05f), u);
+                        pos = p.pos + p.vel * age + Vector3.down * (.5f * 14f * age * age);
+                        float ground = -e.alt + .03f;
+                        if (pos.y < ground) pos.y = ground;
+                        break;
+                }
+                p.tr.localScale = Vector3.one * Mathf.Max(0f, s);
+                p.tr.localPosition = pos;
+                SetGlow(p.mat, c, p.kind != 2);
             }
         }
     }
 
+    static void SetGlow(Material m, Color c, bool emissive)
+    {
+        m.color = c;
+        if (m.HasProperty("_EmissionColor")) m.SetColor("_EmissionColor", emissive ? c * 1.4f : Color.black);
+    }
+
     void KillExpl(Expl e)
     {
-        foreach (var m in e.m) if (m) Destroy(m);
+        foreach (var p in e.parts) if (p.mat) Destroy(p.mat);
         Destroy(e.go);
     }
 
