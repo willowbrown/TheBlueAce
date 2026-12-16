@@ -41,7 +41,7 @@ public class PadSettings
     }
 }
 
-enum Key2 { Left, Right, Up, Down, A, Z, W, S, Space, F, B, X, P, Esc, M, Enter, Tab, C, F2, Delete, Back }
+enum Key2 { Left, Right, Up, Down, A, Z, W, S, Space, F, B, X, P, Esc, M, Enter, Tab, C, F2, Delete, Back, L }
 
 /// <summary>
 /// One place that reads keyboard and controller. Works with the new Input System (controller support)
@@ -58,6 +58,9 @@ public static class Controls
     public static bool PausePressed, MutePressed, StartPressed, SetupPressed, EscPressed;
     public static int NavX, NavY;           // menu navigation with auto-repeat (NavY +1 = down)
     public static bool Confirm, Cancel, Clear;
+    public static bool AcceptPressed;       // Enter or pad A (not Space: used while typing a name)
+    public static bool PilotPressed;        // L or pad B: change pilot (title screen)
+    public static string Typed = "";        // characters typed on the keyboard this frame
     public static bool PadConnected;
     public static string PadName = "";
     public static Vector2 StickL, StickR;   // raw, for the test panel
@@ -80,6 +83,11 @@ public static class Controls
     static bool padAPrev, padBPrev, padXPrev, padYPrev;
     static Vector2Int navPrev;
     static float navT, rumbleT;
+    static string typedBuf = "";
+    static void OnText(char ch) { if (typedBuf.Length < 16) typedBuf += ch; }
+#if ENABLE_INPUT_SYSTEM
+    static Keyboard textKb;
+#endif
 
     public static void Load()
     {
@@ -130,6 +138,7 @@ public static class Controls
             case Key2.F2: return kb.f2Key.isPressed;
             case Key2.Delete: return kb.deleteKey.isPressed;
             case Key2.Back: return kb.backspaceKey.isPressed;
+            case Key2.L: return kb.lKey.isPressed;
         }
         return false;
 #else
@@ -156,6 +165,7 @@ public static class Controls
             case Key2.C: c = KeyCode.C; break;
             case Key2.F2: c = KeyCode.F2; break;
             case Key2.Delete: c = KeyCode.Delete; break;
+            case Key2.L: c = KeyCode.L; break;
             default: c = KeyCode.Backspace; break;
         }
         return Input.GetKey(c);
@@ -266,6 +276,13 @@ public static class Controls
     public static void Poll(float dt)
     {
         for (int i = 0; i < KeyCount; i++) { kPrev[i] = kHeld[i]; kHeld[i] = Held((Key2)i); }
+#if ENABLE_INPUT_SYSTEM
+        var kbd = Keyboard.current;
+        if (kbd != textKb) { if (textKb != null) textKb.onTextInput -= OnText; textKb = kbd; if (kbd != null) kbd.onTextInput += OnText; }
+        Typed = typedBuf; typedBuf = "";
+#else
+        Typed = Input.inputString;
+#endif
 
         Vector2 mv = Vector2.zero;
         float alt = 0;
@@ -326,6 +343,8 @@ public static class Controls
         StartPressed = KEdge(Key2.Space) || KEdge(Key2.Enter) || (padA && !padAPrev);
         SetupPressed = KEdge(Key2.C) || KEdge(Key2.F2) || KEdge(Key2.Tab) || (padY && !padYPrev);
         EscPressed = KEdge(Key2.Esc);
+        AcceptPressed = KEdge(Key2.Enter) || (padA && !padAPrev);
+        PilotPressed = KEdge(Key2.L) || (padB && !padBPrev);
         Confirm = KEdge(Key2.Enter) || KEdge(Key2.Space) || (padA && !padAPrev);
         Cancel = KEdge(Key2.Esc) || (padB && !padBPrev);
         Clear = KEdge(Key2.Delete) || KEdge(Key2.Back) || (padX && !padXPrev);

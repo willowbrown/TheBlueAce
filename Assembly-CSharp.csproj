@@ -72,6 +72,8 @@
     <Compile Include="Assets\Scripts\Bootstrap.cs" />
     <Compile Include="Assets\Scripts\World.cs" />
     <Compile Include="Assets\Scripts\Blimp.cs" />
+    <Compile Include="Assets\Scripts\Profile.cs" />
+    <Compile Include="Assets\Scripts\GamePilots.cs" />
     <Compile Include="Assets\Scripts\Game.cs" />
   </ItemGroup>
   <ItemGroup>

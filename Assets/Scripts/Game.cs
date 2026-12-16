@@ -9,9 +9,9 @@ using UnityEngine.Rendering;
 /// A true 3D perspective chase camera follows the plane. The stick moves the plane left/right and
 /// forward/back along the scrolling world; climb and dive change altitude.
 /// </summary>
-public class Game : MonoBehaviour
+public partial class Game : MonoBehaviour
 {
-    enum St { Title, Play, Over }
+    enum St { Title, Play, Over, Pilots }
 
 
     // ---- entity types ----------------------------------------------------------
@@ -70,7 +70,10 @@ public class Game : MonoBehaviour
         Models.Init();
         Sfx.Init(gameObject);
         Controls.Load();
-        hi = PlayerPrefs.GetInt("BlueAceHi", 0);
+        Pilots.Load();
+        mode = Mathf.Clamp(PlayerPrefs.GetInt("BlueAceMode", 1), 0, 2);
+        nobody.best[1] = PlayerPrefs.GetInt("BlueAceHi", 0);   // high score from older versions
+        RefreshHi();
 
         foreach (var c in Camera.allCameras) c.enabled = false;
         foreach (var l in Resources.FindObjectsOfTypeAll<Light>())
@@ -112,6 +115,10 @@ public class Game : MonoBehaviour
         var args = System.Environment.GetCommandLineArgs();
         for (int i = 0; i < args.Length - 1; i++) if (args[i] == "-blueShots") { shotsDir = args[i + 1]; Application.runInBackground = true; }
         foreach (var a in args) if (a == "-blueTown") townMode = true;
+        for (int i = 0; i < args.Length - 1; i++) if (args[i] == "-blueUi") { uiShotsDir = args[i + 1]; Application.runInBackground = true; }
+#if ENABLE_INPUT_SYSTEM
+        for (int i = 0; i < args.Length - 1; i++) { if (args[i] == "-blueFlow1") FlowInit(args[i + 1], 1); if (args[i] == "-blueFlow2") FlowInit(args[i + 1], 2); }
+#endif
     }
 
     // ---- optional screenshot mode: TheBlueAce.exe -blueShots <folder> ---------------------------------
@@ -209,7 +216,7 @@ public class Game : MonoBehaviour
         foreach (var kv in objChunks) foreach (var o in kv.Value) Destroy(o.go);
         objChunks.Clear();
         cf = World.F0;
-        score = 0; lives = 3; fuel = 100; hp = 100; ammo = MaxAmmo; bombsLeft = MaxBombs; ready = true; won = false; townWarned = false; nextLife = 5000;
+        score = 0; lives = M.lives; mission.Clear(); fuel = 100; hp = 100; ammo = MaxAmmo; bombsLeft = MaxBombs; ready = true; won = false; townWarned = false; nextLife = 5000;
         spawnT = 5; lastStage = 1; stage = 1; diff = 1; sc = 2.8f;
         pl = 10; pd = 0; pf = cf;             // centre of the start runway
         alt = 0; landed = true; alive = true; inv = 0; deadT = 0; paused = false;
@@ -219,6 +226,7 @@ public class Game : MonoBehaviour
     void StartGame()
     {
         ResetGame();
+        mission.games = 1; missionLive = true;
         state = St.Play;
         Sfx.StartEngine();
         Say("TAKE OFF!  CLIMB WITH A OR RB", 4f);
@@ -232,6 +240,10 @@ public class Game : MonoBehaviour
         float dt = Mathf.Min(Time.unscaledDeltaTime, .05f);
         Controls.Poll(dt);
         if (shotsDir != null) AutoShots(dt);
+        if (uiShotsDir != null) UiShots(dt);
+#if ENABLE_INPUT_SYSTEM
+        if (flowDir != null) FlowTick(dt);
+#endif
         T += dt;
 
         if (Controls.MutePressed)
@@ -250,8 +262,18 @@ public class Game : MonoBehaviour
             {
                 case St.Title:
                     cf += 2.4f * dt;
-                    if (Controls.SetupPressed) setup.Show();
-                    else if (Controls.StartPressed || Controls.PausePressed) StartGame();
+                    if (Controls.NavX != 0) ChangeMode(Controls.NavX);         // left / right: easy, normal, hard
+                    if (Controls.PilotPressed) OpenPilots();
+                    else if (Controls.SetupPressed) setup.Show();
+                    else if (Controls.StartPressed || Controls.PausePressed)
+                    {
+                        if (Pilots.Cur == null) OpenPilots();                   // everyone gives a name before flying
+                        else StartGame();
+                    }
+                    break;
+                case St.Pilots:
+                    cf += 2.4f * dt;
+                    TickPilots(dt);
                     break;
                 case St.Over:
                     overT += dt;
@@ -278,6 +300,7 @@ public class Game : MonoBehaviour
     // ------------------------------------------------------------------------------------
     void Step(float dt)
     {
+        mission.seconds += dt;
         diff = Mathf.Min(1 + (cf - World.F0) / 900f, 4.5f);
         stage = (int)diff;
         sc = 2.8f + (diff - 1) * .3f;
@@ -294,7 +317,7 @@ public class Game : MonoBehaviour
             if (deadT <= 0)
             {
                 if (lives > 0) Respawn();
-                else { state = St.Over; overT = 0; Sfx.StopEngine(); }
+                else { state = St.Over; overT = 0; Sfx.StopEngine(); EndMission(false); }
             }
         }
 
@@ -307,7 +330,7 @@ public class Game : MonoBehaviour
             {
                 if (!e.dead && Mathf.Abs(b.l - e.l) < 1f && Mathf.Abs(b.f - e.f) < 1.5f && Mathf.Abs(b.alt - e.alt) < 1.0f)
                 {
-                    e.dead = true; b.life = 0;
+                    e.dead = true; b.life = 0; mission.hits++; mission.planes++;
                     AddExpl(e.l, e.f, e.alt, 1.5f, .7f); Sfx.Play("boom"); AddScore(200, e.l, e.f, e.alt);
                     break;
                 }
@@ -319,7 +342,7 @@ public class Game : MonoBehaviour
                     if (!o.alive) continue;
                     float h = World.Height(o.d.t);
                     if (World.Points(o.d.t) > 0 && b.alt < h + .5f && Mathf.Abs(b.l - o.d.l) < .8f && Mathf.Abs(b.f - o.d.f) < .9f)
-                    { b.life = 0; KillObj(o); break; }
+                    { b.life = 0; mission.hits++; KillObj(o); break; }
                 }
             }
             if (b.life <= 0) { Destroy(b.go); bullets.RemoveAt(i); }
@@ -347,7 +370,7 @@ public class Game : MonoBehaviour
         if (cf > World.EndSt - 20 && spawnT <= 0) spawnT = 5f;   // the sky is clear around the town
         if (spawnT <= 0)
         {
-            spawnT = Mathf.Max(1.8f, 5.5f - diff * .9f) * (.7f + Random.value * .6f);
+            spawnT = Mathf.Max(1.8f, 5.5f - diff * .9f) * (.7f + Random.value * .6f) * M.spawn;
             int n = diff > 2.2f && Random.value < .4f ? 2 : 1;
             for (int i = 0; i < n; i++)
             {
@@ -355,7 +378,7 @@ public class Game : MonoBehaviour
                 float l = Mathf.Clamp(pl + (Random.value - .5f) * 30f, -22f, 22f) + i * 3.5f;
                 float f = pf + 46f + i * 3f;
                 var m = Models.Plane(Models.Hex("#9A6759"), Models.Hex("#68372B"), Models.Hex("#B8C76F"), true);
-                enemies.Add(new Enemy { l = l, f = f, alt = ealt, vf = -(5 + diff * .4f), cd = 1 + Random.value * 1.5f, go = m.root, sh = m.shadow });
+                enemies.Add(new Enemy { l = l, f = f, alt = ealt, vf = -(5 + diff * .4f) * M.speed, cd = 1 + Random.value * 1.5f, go = m.root, sh = m.shadow });
             }
         }
         foreach (var e in enemies)
@@ -367,7 +390,7 @@ public class Game : MonoBehaviour
             e.cd -= dt;
             if (alive && e.cd <= 0 && e.f > pf + 2 && e.f - pf < 14 && Mathf.Abs(e.l - pl) < 2.8f)
             {
-                e.cd = 1.2f + Random.value * 1.4f - diff * .1f;
+                e.cd = (1.2f + Random.value * 1.4f - diff * .1f) * M.efire;
                 float t = (e.f - pf) / (11 + sc);
                 ebul.Add(new EBul { l = e.l, f = e.f - .8f, alt = e.alt, dl = (pl - e.l) / t, df = -11, dz = (alt - e.alt) / t, life = t + .8f, go = Bullet(Models.Hex("#FF8888"), .17f) });
                 Sfx.Play("gun", .85f);
@@ -392,7 +415,7 @@ public class Game : MonoBehaviour
                 float D = Mathf.Sqrt((pl - o.d.l) * (pl - o.d.l) + (pf - o.d.f) * (pf - o.d.f));
                 if (o.cd <= 0 && D > 3 && D < 28)
                 {
-                    o.cd = Mathf.Max(.9f, 2.4f - diff * .3f) + Random.value * 1.2f;
+                    o.cd = (Mathf.Max(.9f, 2.4f - diff * .3f) + Random.value * 1.2f) * M.aa;
                     float sp = 8.5f, t = D / sp, tf = pf + sc * t;
                     ebul.Add(new EBul { l = o.d.l, f = o.d.f, alt = .6f, dl = (pl - o.d.l) / t, df = (tf - o.d.f) / t, dz = (alt - .6f) / t, life = t + .5f, flak = true, go = Bullet(Color.white, .3f) });
                     Sfx.Play("flak", .7f);
@@ -427,7 +450,7 @@ public class Game : MonoBehaviour
         if (alt <= 0)
         {
             alt = 0;
-            if (rw) { if (!landed) { landed = true; Say("LANDED - REFUEL, REARM, REPAIR", 2.5f); ready = false; Sfx.Play("land"); } }
+            if (rw) { if (!landed) { landed = true; Say("LANDED - REFUEL, REARM, REPAIR", 2.5f); ready = false; mission.landings++; Sfx.Play("land"); } }
             else Crash();
         }
         else landed = false;
@@ -447,7 +470,7 @@ public class Game : MonoBehaviour
         }
         else
         {
-            fuel = Mathf.Max(0, fuel - .95f * dt);
+            fuel = Mathf.Max(0, fuel - .95f * M.fuel * dt);
             if (fuel <= 0 && msgS != "OUT OF FUEL!") Say("OUT OF FUEL!", 3f);
             else if (fuel < 25 && !lowFuelWarned) { lowFuelWarned = true; Say("FUEL LOW", 2f); }
             if (fuel > 40) lowFuelWarned = false;
@@ -455,14 +478,14 @@ public class Game : MonoBehaviour
             if (Controls.Fire && cdG <= 0 && ammo < 1f && !ammoWarned) { ammoWarned = true; Say("OUT OF AMMO - LAND TO REARM", 2.5f); }
             if (Controls.Fire && cdG <= 0 && ammo >= 1f)
             {
-                cdG = .11f; ammo -= 1f;
+                cdG = .11f; ammo -= 1f; mission.shots++;
                 bullets.Add(new Bul { l = pl, f = pf + .6f, alt = alt + .12f, df = 24, life = .85f, go = Bullet(Models.Hex("#FFFF99"), .16f) });
                 Sfx.Play("gun", 1f);
             }
             if (Controls.Bomb && cdB <= 0 && bombsLeft < 1f && !bombsWarned) { bombsWarned = true; Say("OUT OF BOMBS - LAND TO REARM", 2.5f); }
             if (Controls.Bomb && cdB <= 0 && bombsLeft >= 1f)
             {
-                cdB = .45f; bombsLeft -= 1f;
+                cdB = .45f; bombsLeft -= 1f; mission.bombs++;
                 var go = Models.Prim(PrimitiveType.Sphere, null, Vector3.zero, new Vector3(.22f, .22f, .38f), new Color(.08f, .08f, .08f), default(Vector3), false);
                 bombs.Add(new BombE { l = pl, f = pf + .3f, alt = alt, vz = 0, df = sc + 1.2f, go = go, sh = Models.Disc(.3f) });
                 Sfx.BombWhistle(Mathf.Sqrt(2f * Mathf.Max(alt, .2f) / 8.75f));
@@ -482,6 +505,7 @@ public class Game : MonoBehaviour
         won = true;
         AddScore(5000 + Mathf.Max(0, lives) * 1000, pl, pf, alt);   // mission bonus
         state = St.Over; overT = 0;
+        EndMission(true);
         Sfx.StopEngine(); Sfx.Play("life");
         Controls.Rumble(.3f, .6f, .4f);
     }
@@ -501,7 +525,7 @@ public class Game : MonoBehaviour
     void Crash()
     {
         if (!alive) return;
-        alive = false; deadT = 2.4f; lives--;
+        alive = false; deadT = 2.4f; lives--; mission.crashes++;
         AddExpl(pl, pf, alt, 2.2f, .9f);
         Sfx.Play("boom"); Sfx.StopEngine();
         Controls.Rumble(1f, 1f, .7f);
@@ -510,7 +534,7 @@ public class Game : MonoBehaviour
     void Hurt(float d)
     {
         if (inv > 0 || !alive) return;
-        hp -= d; inv = .6f;
+        hp -= d * M.dmg; inv = .6f;
         Sfx.Play("hit");
         Controls.Rumble(.4f, .9f, .25f);
         if (hp <= 0) { hp = 0; Crash(); }
@@ -518,9 +542,10 @@ public class Game : MonoBehaviour
 
     void AddScore(int n, float l, float f, float a)
     {
+        n = Mathf.RoundToInt(n * M.score);                    // easy pays half, hard pays double
         score += n;
         pops.Add(new Pop { l = l, f = f, alt = a, s = n.ToString() });
-        if (score > hi) { hi = score; PlayerPrefs.SetInt("BlueAceHi", hi); }
+        if (score > hi) { hi = score; Career.best[mode] = score; }
         if (score >= nextLife) { nextLife += 5000; lives++; Say("EXTRA PLANE!", 2f); Sfx.Play("life"); }
     }
 
@@ -530,7 +555,7 @@ public class Game : MonoBehaviour
         o.alive = false;
         int pts = World.Points(o.d.t);
         float h = World.Height(o.d.t);
-        if (pts > 0) AddScore(pts, o.d.l, o.d.f, h);
+        if (pts > 0) { AddScore(pts, o.d.l, o.d.f, h); mission.ground++; }
         bool fuelT = o.d.t == ObjType.Fuel;
         AddExpl(o.d.l, o.d.f, h * .5f, fuelT ? 1.8f : o.d.t == ObjType.Ship ? 1.5f : 1f, fuelT ? .8f : .55f);
         Sfx.Play(fuelT ? "boom" : "small");
@@ -873,7 +898,7 @@ public class Game : MonoBehaviour
 
         if (state == St.Play)
         {
-            if (msgT > 0 && msgS.Length > 0 && (msgT > .5f || ((int)(T * 12)) % 2 == 0)) Ui.TextC(msgS, 90, 34, Ui.White);
+            if (!paused && msgT > 0 && msgS.Length > 0 && (msgT > .5f || ((int)(T * 12)) % 2 == 0)) Ui.TextC(msgS, 90, 34, Ui.White);
             if (!landed && alive)
                 for (int s = 0; s < 6; s++)
                 {
@@ -889,20 +914,16 @@ public class Game : MonoBehaviour
                 Vector3 sp = cam.WorldToScreenPoint(new Vector3(p.l, p.alt + .6f + p.t * 1.5f, p.f));
                 Ui.Text(p.s, new Rect(sp.x / Ui.Scale - 40, (Screen.height - sp.y) / Ui.Scale - 10, 80, 24), 18, Ui.White, TextAnchor.UpperCenter);
             }
-            if (paused && !setup.Open)
-            {
-                Ui.Box(new Rect(0, 0, W, hy), new Color(0, 0, 0, .6f));
-                Ui.TextC("PAUSED", 200, 80, Ui.White);
-                Ui.TextC("PRESS START / P TO RESUME", 320, 22, Ui.Yellow);
-                Ui.TextC("Y / C : CONTROLLER SETUP", 355, 20, Ui.Cyan);
-            }
+            if (paused && !setup.Open) DrawPause(hy);
         }
         else if (state == St.Title && !setup.Open) DrawTitle(hy);
+        else if (state == St.Pilots && !setup.Open) DrawPilots(hy);
         else if (state == St.Over && !setup.Open)
         {
             Ui.Box(new Rect(0, 130, W, 260), new Color(0, 0, 0, .55f));
             if (won) { Ui.TextC("MISSION COMPLETE", 138, 70, Ui.Yellow); Ui.TextC("YOU REACHED THE TOWN", 212, 30, Ui.LGreen); }
             else Ui.TextC("GAME OVER", 150, 90, Ui.Red);
+            Ui.TextC((Pilots.Cur != null ? Pilots.Cur.name : "PILOT") + "  -  " + M.name + " MODE", won ? 252 : 244, 18, M.col);
             Ui.TextC("SCORE " + score.ToString("000000"), won ? 290 : 270, 40, Ui.White);
             if (score >= hi && score > 0) Ui.TextC("NEW HIGH SCORE!", won ? 345 : 320, 24, Ui.Yellow);
             if (overT > 1.5f && ((int)(T * 2)) % 2 == 0) Ui.TextC("PRESS START", won ? 385 : 350, 22, Ui.Cyan);
@@ -931,11 +952,15 @@ public class Game : MonoBehaviour
         string[] pad = { "CONTROLLER", "LEFT STICK  STEER / SPEED", "RB / LB  CLIMB / DIVE", "A  GUN", "X  BOMBS", "START  PAUSE" };
         for (int i = 0; i < kb.Length; i++)
         {
-            Ui.Text(kb[i], Ui.W * .5f - 340, 298 + i * 24, i == 0 ? 19 : 17, i == 0 ? Ui.Yellow : Ui.White);
-            Ui.Text(pad[i], Ui.W * .5f + 40, 298 + i * 24, i == 0 ? 19 : 17, i == 0 ? Ui.Yellow : Ui.LGreen);
+            Ui.Text(kb[i], Ui.W * .5f - 340, 292 + i * 22, i == 0 ? 19 : 17, i == 0 ? Ui.Yellow : Ui.White);
+            Ui.Text(pad[i], Ui.W * .5f + 40, 292 + i * 22, i == 0 ? 19 : 17, i == 0 ? Ui.Yellow : Ui.LGreen);
         }
-        Ui.TextC("3000 ROUNDS   200 BOMBS   LAND ON AIRFIELDS TO REFUEL, REARM AND REPAIR", 452, 16, Ui.LGreen);
-        if (((int)(T * 2)) % 2 == 0) Ui.TextC("PRESS SPACE OR START TO PLAY", 474, 24, Ui.Yellow);
-        Ui.TextC(Controls.InputSystemActive ? "C / Y BUTTON : CONTROLLER SETUP" : "C : CONTROLS  (ENABLE INPUT SYSTEM FOR CONTROLLER)", 504, 18, Ui.Cyan);
+        // who is flying and how hard it is (L / B changes the pilot, left / right changes the mode)
+        string who = Pilots.Cur != null ? Pilots.Cur.name : "---";
+        Ui.Text("PILOT  " + who, Ui.W * .5f - 340, 426, 19, Ui.Yellow);
+        Ui.Text("MODE  " + (mode > 0 ? "< " : "  ") + M.name + (mode < 2 ? " >" : "  "), Ui.W * .5f + 40, 426, 19, M.col);
+        Ui.TextC("3000 ROUNDS   200 BOMBS   LAND ON AIRFIELDS TO REFUEL, REARM AND REPAIR", 454, 16, Ui.LGreen);
+        if (((int)(T * 2)) % 2 == 0) Ui.TextC(Pilots.Cur == null ? "PRESS SPACE OR START TO ENTER YOUR NAME" : "PRESS SPACE OR START TO PLAY", 476, 24, Ui.Yellow);
+        Ui.TextC(Controls.InputSystemActive ? "C / Y : CONTROLLER SETUP      L / B : CHANGE PILOT" : "C : CONTROLS  (ENABLE INPUT SYSTEM FOR CONTROLLER)", 506, 17, Ui.Cyan);
     }
 }
