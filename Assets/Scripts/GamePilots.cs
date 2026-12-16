@@ -366,6 +366,7 @@ public partial class Game
             else if (flowStep == 7 && flowT > 11.5f) { flowStep = 8; Debug.Log("FLOW paused=" + paused + " mission.seconds=" + mission.seconds.ToString("0.0")); FlowSnap("f4_pause"); }
             else if (flowStep == 8 && flowT > 12.5f) { flowStep = 9; Application.Quit(); }
         }
+        else if (flowRun == 3) FlowFull();
         else if (flowRun == 2)
         {
             if (flowStep == 0 && flowT > 1.5f) { flowStep = 1; Debug.Log("FLOW2 pilot=" + (Pilots.Cur != null ? Pilots.Cur.name : "none") + " games=" + (Pilots.Cur != null ? Pilots.Cur.games : -1) + " mode=" + M.name); FlowSnap("f5_title_after_restart"); Tap(UnityEngine.InputSystem.Key.Space); }
@@ -380,6 +381,54 @@ public partial class Game
                 Application.Quit();
             }
         }
+    }
+}
+#endif
+
+/// <summary>Full screen: F11 or Alt+Enter toggles; the choice is remembered.</summary>
+public partial class Game
+{
+    int winW = 1280, winH = 800;
+
+    void ApplyFullScreenAtStart()
+    {
+        foreach (var a in System.Environment.GetCommandLineArgs()) if (a == "-screen-fullscreen" || a == "-screen-width") return;   // test runs choose their own size
+        if (PlayerPrefs.GetInt("BlueAceFull", 0) == 1) SetFull(true, false);
+    }
+
+    void SetFull(bool on, bool save)
+    {
+        if (on)
+        {
+            if (!Screen.fullScreen) { winW = Screen.width; winH = Screen.height; }
+            var r = Screen.currentResolution;
+            Screen.SetResolution(r.width, r.height, FullScreenMode.FullScreenWindow);
+        }
+        else Screen.SetResolution(winW, winH, FullScreenMode.Windowed);
+        if (save) { PlayerPrefs.SetInt("BlueAceFull", on ? 1 : 0); PlayerPrefs.Save(); }
+    }
+
+    void FullScreenKeys()
+    {
+        bool hit = false;
+#if ENABLE_INPUT_SYSTEM
+        var kb = UnityEngine.InputSystem.Keyboard.current;
+        if (kb != null) hit = kb.f11Key.wasPressedThisFrame || (kb.enterKey.wasPressedThisFrame && kb.altKey.isPressed);
+#else
+        hit = Input.GetKeyDown(KeyCode.F11) || (Input.GetKeyDown(KeyCode.Return) && Input.GetKey(KeyCode.LeftAlt));
+#endif
+        if (hit) SetFull(!Screen.fullScreen, true);
+    }
+}
+
+#if ENABLE_INPUT_SYSTEM
+public partial class Game
+{
+    void FlowFull()
+    {
+        if (flowStep == 0 && flowT > 2f) { flowStep = 1; Debug.Log("FLOW3 start fullScreen=" + Screen.fullScreen + " " + Screen.width + "x" + Screen.height); Tap(UnityEngine.InputSystem.Key.F11); }
+        else if (flowStep == 1 && flowT > 4f) { flowStep = 2; Debug.Log("FLOW3 after F11 fullScreen=" + Screen.fullScreen + " " + Screen.width + "x" + Screen.height); FlowSnap("g1_full"); Tap(UnityEngine.InputSystem.Key.F11); }
+        else if (flowStep == 2 && flowT > 6f) { flowStep = 3; Debug.Log("FLOW3 after 2nd F11 fullScreen=" + Screen.fullScreen + " " + Screen.width + "x" + Screen.height); PlayerPrefs.DeleteKey("BlueAceFull"); Application.Quit(); }
     }
 }
 #endif

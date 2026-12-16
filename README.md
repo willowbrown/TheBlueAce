@@ -15,6 +15,7 @@ The journey is not endless any more: fly about ten minutes to the town at the en
 
 * **Pilot name:** before your first flight the game asks for a pilot name (type it, or on a controller change the letters with up/down and move with right). Your best scores and career stats are saved under that name on this PC. Press **L** (or **B** on a controller) on the title screen to switch pilot; Delete (or **X**) removes one.
 * **Stats:** the pause window (**P** / Start) shows your pilot, the mode, this mission (score, planes, ground targets, shots, accuracy, bombs, landings, time) and your career totals.
+* **Full screen:** press **F11** (or Alt+Enter) to toggle; the game remembers your choice.
 * **Modes:** press left / right on the title screen to pick **Easy** (5 planes, fewer and slower enemies, less damage and fuel use, half score), **Normal**, or **Hard** (2 planes, more and faster enemies that shoot more, double damage, more fuel use, double score). Best scores are kept per mode.
 
 ## Open it

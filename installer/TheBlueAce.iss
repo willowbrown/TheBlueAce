@@ -49,6 +49,11 @@ Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
+[InstallDelete]
+; the Unity crash helper is no longer shipped; remove it when updating an older install
+Type: files; Name: "{app}\UnityCrashHandler64.exe"
+Type: files; Name: "{app}\UnityCrashHandler32.exe"
+
 [Icons]
 ; Shortcuts start the game through cmd: a game started straight from a .lnk freezes during start-up (no window, only a background process).
 Name: "{autoprograms}\The Blue Ace"; Filename: "{sys}\cmd.exe"; Parameters: "/c start """" ""{app}\TheBlueAce.exe"""; WorkingDir: "{app}"; IconFilename: "{app}\TheBlueAce.exe"; Flags: runminimized

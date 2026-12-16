@@ -132,6 +132,15 @@ public static class ProjectSetup
             target = BuildTarget.StandaloneWindows64,
             options = BuildOptions.None
         });
+        if (report.summary.result == BuildResult.Succeeded)
+        {
+            // Unity adds a crash-reporting helper with Unity's own logo; the game does not need it, so it is not shipped.
+            foreach (var name in new[] { "UnityCrashHandler64.exe", "UnityCrashHandler32.exe" })
+            {
+                string f = Path.Combine(dir, name);
+                if (File.Exists(f)) File.Delete(f);
+            }
+        }
         return report.summary.result;
     }
 

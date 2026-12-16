@@ -70,7 +70,7 @@ public partial class Game : MonoBehaviour
         Models.Init();
         Sfx.Init(gameObject);
         Controls.Load();
-        Pilots.Load();
+        Pilots.Load(); ApplyFullScreenAtStart();
         mode = Mathf.Clamp(PlayerPrefs.GetInt("BlueAceMode", 1), 0, 2);
         nobody.best[1] = PlayerPrefs.GetInt("BlueAceHi", 0);   // high score from older versions
         RefreshHi();
@@ -117,7 +117,7 @@ public partial class Game : MonoBehaviour
         foreach (var a in args) if (a == "-blueTown") townMode = true;
         for (int i = 0; i < args.Length - 1; i++) if (args[i] == "-blueUi") { uiShotsDir = args[i + 1]; Application.runInBackground = true; }
 #if ENABLE_INPUT_SYSTEM
-        for (int i = 0; i < args.Length - 1; i++) { if (args[i] == "-blueFlow1") FlowInit(args[i + 1], 1); if (args[i] == "-blueFlow2") FlowInit(args[i + 1], 2); }
+        for (int i = 0; i < args.Length - 1; i++) { if (args[i] == "-blueFlow1") FlowInit(args[i + 1], 1); if (args[i] == "-blueFlow2") FlowInit(args[i + 1], 2); if (args[i] == "-blueFlow3") FlowInit(args[i + 1], 3); }
 #endif
     }
 
@@ -245,6 +245,7 @@ public partial class Game : MonoBehaviour
         if (flowDir != null) FlowTick(dt);
 #endif
         T += dt;
+        FullScreenKeys();
 
         if (Controls.MutePressed)
         {
@@ -961,6 +962,6 @@ public partial class Game : MonoBehaviour
         Ui.Text("MODE  " + (mode > 0 ? "< " : "  ") + M.name + (mode < 2 ? " >" : "  "), Ui.W * .5f + 40, 426, 19, M.col);
         Ui.TextC("3000 ROUNDS   200 BOMBS   LAND ON AIRFIELDS TO REFUEL, REARM AND REPAIR", 454, 16, Ui.LGreen);
         if (((int)(T * 2)) % 2 == 0) Ui.TextC(Pilots.Cur == null ? "PRESS SPACE OR START TO ENTER YOUR NAME" : "PRESS SPACE OR START TO PLAY", 476, 24, Ui.Yellow);
-        Ui.TextC(Controls.InputSystemActive ? "C / Y : CONTROLLER SETUP      L / B : CHANGE PILOT" : "C : CONTROLS  (ENABLE INPUT SYSTEM FOR CONTROLLER)", 506, 17, Ui.Cyan);
+        Ui.TextC(Controls.InputSystemActive ? "C / Y : CONTROLLER SETUP      L / B : CHANGE PILOT      F11 : FULL SCREEN" : "C : CONTROLS  (ENABLE INPUT SYSTEM FOR CONTROLLER)", 506, 17, Ui.Cyan);
     }
 }
