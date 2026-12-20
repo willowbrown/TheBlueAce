@@ -89,10 +89,11 @@ Button names are Xbox-style; on a PlayStation pad A = Cross, B = Circle, X = Squ
 
 ## Download
 
-Get the Windows build (64-bit) from the [Releases page](https://github.com/willowbrown/TheBlueAce/releases/latest):
+Get the Windows build (64-bit) or the Android app from the [Releases page](https://github.com/willowbrown/TheBlueAce/releases/latest):
 
 * **Installer:** `TheBlueAce-Setup.zip` - unzip it and run `TheBlueAce-Setup.exe` (adds a Start menu entry and an uninstaller).
 * **Portable:** `TheBlueAce-win-x64.zip` - unzip and run `TheBlueAce.exe`.
+* **Android:** `TheBlueAce-android.apk` - copy it to your phone or tablet and open it (allow installs from this source when asked). Needs Android 8 or newer.
 
 Game page: https://wilbrown.net/theblueace/
 
@@ -101,4 +102,4 @@ To rebuild the installer: build the Windows player (*The Blue Ace -> Build Windo
 
 ## Android (phones and tablets)
 
-A sideloadable build is made with **The Blue Ace > Build Android APK...** in the Unity editor (or `-executeMethod ProjectSetup.BuildAndroidCli`). On a touch screen the game shows a steering stick (drag anywhere on the left half), buttons for climb, dive, fire, bomb and pause on the right, and a tap-friendly pilot name keyboard. Install with `adb install TheBlueAce.apk` after turning on USB debugging.
+Download `TheBlueAce-android.apk` from the Releases page, or make one yourself: a sideloadable build is made with **The Blue Ace > Build Android APK...** in the Unity editor (or `-executeMethod ProjectSetup.BuildAndroidCli`). On a touch screen the game shows a steering stick (drag anywhere on the left half), buttons for climb, dive, fire, bomb and pause on the right, and a tap-friendly pilot name keyboard. Install with `adb install TheBlueAce.apk` after turning on USB debugging.
