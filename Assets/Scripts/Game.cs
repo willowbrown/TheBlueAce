@@ -117,7 +117,7 @@ public partial class Game : MonoBehaviour
         foreach (var a in args) if (a == "-blueTown") townMode = true;
         for (int i = 0; i < args.Length - 1; i++) if (args[i] == "-blueUi") { uiShotsDir = args[i + 1]; Application.runInBackground = true; }
 #if ENABLE_INPUT_SYSTEM
-        for (int i = 0; i < args.Length - 1; i++) { if (args[i] == "-blueFlow1") FlowInit(args[i + 1], 1); if (args[i] == "-blueFlow2") FlowInit(args[i + 1], 2); if (args[i] == "-blueFlow3") FlowInit(args[i + 1], 3); }
+        for (int i = 0; i < args.Length - 1; i++) { if (args[i] == "-blueFlow1") FlowInit(args[i + 1], 1); if (args[i] == "-blueFlow2") FlowInit(args[i + 1], 2); if (args[i] == "-blueFlow3") FlowInit(args[i + 1], 3); if (args[i] == "-blueFlow4") { FlowInit(args[i + 1], 4); FlowTouchInit(); } }
 #endif
     }
 
@@ -229,7 +229,7 @@ public partial class Game : MonoBehaviour
         mission.games = 1; missionLive = true;
         state = St.Play;
         Sfx.StartEngine();
-        Say("TAKE OFF!  CLIMB WITH A OR RB", 4f);
+        Say(TouchUi.Enabled ? "TAKE OFF!  STICK UP FOR SPEED, THEN CLIMB" : "TAKE OFF!  CLIMB WITH A OR RB", 4f);
     }
 
     void Say(string s, float t = 2.2f) { msgS = s; msgT = t; }
@@ -264,6 +264,8 @@ public partial class Game : MonoBehaviour
                 case St.Title:
                     cf += 2.4f * dt;
                     if (Controls.NavX != 0) ChangeMode(Controls.NavX);         // left / right: easy, normal, hard
+                    if (TouchUi.Tapped("modeL")) ChangeMode(-1);
+                    if (TouchUi.Tapped("modeR")) ChangeMode(1);
                     if (Controls.PilotPressed) OpenPilots();
                     else if (Controls.SetupPressed) setup.Show();
                     else if (Controls.StartPressed || Controls.PausePressed)
@@ -290,6 +292,7 @@ public partial class Game : MonoBehaviour
             }
         }
 
+        TouchUi.Mode = state == St.Play ? (paused ? TouchUi.Scene.Paused : TouchUi.Scene.Play) : TouchUi.Scene.Menu;
         EnsureWorld();
         UpdateAO();
         UpdateExplosions(dt);
@@ -876,6 +879,7 @@ public partial class Game : MonoBehaviour
     void OnGUI()
     {
         Ui.Begin();
+        TouchUi.BeginFrame();
         float W = Ui.W;
 
         // HUD strip (bottom 12% of the screen; the 3D camera does not draw there)
@@ -915,6 +919,7 @@ public partial class Game : MonoBehaviour
                 Vector3 sp = cam.WorldToScreenPoint(new Vector3(p.l, p.alt + .6f + p.t * 1.5f, p.f));
                 Ui.Text(p.s, new Rect(sp.x / Ui.Scale - 40, (Screen.height - sp.y) / Ui.Scale - 10, 80, 24), 18, Ui.White, TextAnchor.UpperCenter);
             }
+            if (!paused && TouchUi.Enabled) TouchUi.DrawPlay(W, hy);
             if (paused && !setup.Open) DrawPause(hy);
         }
         else if (state == St.Title && !setup.Open) DrawTitle(hy);
@@ -927,7 +932,7 @@ public partial class Game : MonoBehaviour
             Ui.TextC((Pilots.Cur != null ? Pilots.Cur.name : "PILOT") + "  -  " + M.name + " MODE", won ? 252 : 244, 18, M.col);
             Ui.TextC("SCORE " + score.ToString("000000"), won ? 290 : 270, 40, Ui.White);
             if (score >= hi && score > 0) Ui.TextC("NEW HIGH SCORE!", won ? 345 : 320, 24, Ui.Yellow);
-            if (overT > 1.5f && ((int)(T * 2)) % 2 == 0) Ui.TextC("PRESS START", won ? 385 : 350, 22, Ui.Cyan);
+            if (overT > 1.5f && ((int)(T * 2)) % 2 == 0) Ui.TextC(TouchUi.Enabled ? "TAP TO CONTINUE" : "PRESS START", won ? 385 : 350, 22, Ui.Cyan);
         }
 
         if (setup.Open) setup.Draw();
@@ -951,6 +956,12 @@ public partial class Game : MonoBehaviour
         Ui.TextC("A 3D SKY-HIGH HOMAGE TO THE C64 CLASSIC", 270, 19, Ui.Cyan);
         string[] kb = { "KEYBOARD", "ARROWS  STEER / SPEED", "A / Z  CLIMB / DIVE", "SPACE  GUN", "B OR X  BOMBS", "P PAUSE   M MUTE" };
         string[] pad = { "CONTROLLER", "LEFT STICK  STEER / SPEED", "RB / LB  CLIMB / DIVE", "A  GUN", "X  BOMBS", "START  PAUSE" };
+        bool tch = TouchUi.Enabled;
+        if (tch)
+        {
+            kb = new[] { "TOUCH CONTROLS", "DRAG LEFT SIDE  STEER / SPEED", "CLIMB / DIVE  RIGHT BUTTONS", "FIRE  GUN", "BOMB  BOMBS", "II  PAUSE" };
+            pad = new[] { "TIPS", "LAND ON AIRFIELDS TO", "REFUEL, REARM, REPAIR", "LAND IN THE TOWN", "AT THE END TO WIN", "BOMB GROUND TARGETS" };
+        }
         for (int i = 0; i < kb.Length; i++)
         {
             Ui.Text(kb[i], Ui.W * .5f - 340, 292 + i * 22, i == 0 ? 19 : 17, i == 0 ? Ui.Yellow : Ui.White);
@@ -960,8 +971,14 @@ public partial class Game : MonoBehaviour
         string who = Pilots.Cur != null ? Pilots.Cur.name : "---";
         Ui.Text("PILOT  " + who, Ui.W * .5f - 340, 426, 19, Ui.Yellow);
         Ui.Text("MODE  " + (mode > 0 ? "< " : "  ") + M.name + (mode < 2 ? " >" : "  "), Ui.W * .5f + 40, 426, 19, M.col);
+        if (tch)
+        {
+            var pr = new Rect(Ui.W * .5f - 350, 424, 320, 36); var ml = new Rect(Ui.W * .5f + 30, 424, 115, 36); var mr = new Rect(Ui.W * .5f + 145, 424, 125, 36);
+            TouchUi.Reg("pilot", pr); TouchUi.Reg("modeL", ml); TouchUi.Reg("modeR", mr);
+            Ui.Frame(pr, Ui.LBlue, 2); Ui.Frame(ml, Ui.LBlue, 2); Ui.Frame(mr, Ui.LBlue, 2);
+        }
         Ui.TextC("3000 ROUNDS   200 BOMBS   LAND ON AIRFIELDS TO REFUEL, REARM AND REPAIR", 454, 16, Ui.LGreen);
-        if (((int)(T * 2)) % 2 == 0) Ui.TextC(Pilots.Cur == null ? "PRESS SPACE OR START TO ENTER YOUR NAME" : "PRESS SPACE OR START TO PLAY", 476, 24, Ui.Yellow);
-        Ui.TextC(Controls.InputSystemActive ? "C / Y : CONTROLLER SETUP      L / B : CHANGE PILOT      F11 : FULL SCREEN" : "C : CONTROLS  (ENABLE INPUT SYSTEM FOR CONTROLLER)", 506, 17, Ui.Cyan);
+        if (((int)(T * 2)) % 2 == 0) Ui.TextC(tch ? (Pilots.Cur == null ? "TAP HERE TO ENTER YOUR NAME" : "TAP HERE TO PLAY") : Pilots.Cur == null ? "PRESS SPACE OR START TO ENTER YOUR NAME" : "PRESS SPACE OR START TO PLAY", 476, 24, Ui.Yellow);
+        if (!tch) Ui.TextC(Controls.InputSystemActive ? "C / Y : CONTROLLER SETUP      L / B : CHANGE PILOT      F11 : FULL SCREEN" : "C : CONTROLS  (ENABLE INPUT SYSTEM FOR CONTROLLER)", 506, 17, Ui.Cyan);
     }
 }

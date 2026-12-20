@@ -23,7 +23,11 @@ public static class Ui
         if (ls == null)
         {
             ls = new GUIStyle(GUI.skin.label) { fontStyle = FontStyle.Bold, wordWrap = false, richText = false, clipping = TextClipping.Overflow };
+#if UNITY_ANDROID || UNITY_IOS
+            ls.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");     // phones have no Consolas
+#else
             try { ls.font = Font.CreateDynamicFontFromOSFont(new[] { "Consolas", "Courier New", "Lucida Console" }, 32); } catch { }
+#endif
         }
     }
 

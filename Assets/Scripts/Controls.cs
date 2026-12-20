@@ -332,22 +332,23 @@ public static class Controls
             if (rumbleT <= 0 && g != null) g.ResetHaptics();
         }
 #endif
+        TouchUi.Poll(); mv += TouchUi.Move; alt += (TouchUi.Climb ? 1 : 0) - (TouchUi.Dive ? 1 : 0);
         Move = Vector2.ClampMagnitude(mv, 1f);
         Alt = Mathf.Clamp(alt, -1f, 1f);
 
         for (int a = 0; a < 6; a++) { aPrev[a] = aHeld[a]; aHeld[a] = PadAct((Act)a); }
-        Fire = K(Key2.Space) || K(Key2.F) || aHeld[(int)Act.Fire];
-        Bomb = K(Key2.B) || K(Key2.X) || aHeld[(int)Act.Bomb];
-        PausePressed = KEdge(Key2.P) || KEdge(Key2.Esc) || (aHeld[(int)Act.Pause] && !aPrev[(int)Act.Pause]);
+        Fire = K(Key2.Space) || K(Key2.F) || aHeld[(int)Act.Fire] || TouchUi.Fire;
+        Bomb = K(Key2.B) || K(Key2.X) || aHeld[(int)Act.Bomb] || TouchUi.Bomb;
+        PausePressed = KEdge(Key2.P) || KEdge(Key2.Esc) || (aHeld[(int)Act.Pause] && !aPrev[(int)Act.Pause]) || TouchUi.Tapped("pause");
         MutePressed = KEdge(Key2.M) || (aHeld[(int)Act.Mute] && !aPrev[(int)Act.Mute]);
-        StartPressed = KEdge(Key2.Space) || KEdge(Key2.Enter) || (padA && !padAPrev);
+        StartPressed = KEdge(Key2.Space) || KEdge(Key2.Enter) || (padA && !padAPrev) || TouchUi.AnyTap;
         SetupPressed = KEdge(Key2.C) || KEdge(Key2.F2) || KEdge(Key2.Tab) || (padY && !padYPrev);
         EscPressed = KEdge(Key2.Esc);
-        AcceptPressed = KEdge(Key2.Enter) || (padA && !padAPrev);
-        PilotPressed = KEdge(Key2.L) || (padB && !padBPrev);
+        AcceptPressed = KEdge(Key2.Enter) || (padA && !padAPrev) || TouchUi.Tapped("ok");
+        PilotPressed = KEdge(Key2.L) || (padB && !padBPrev) || TouchUi.Tapped("pilot");
         Confirm = KEdge(Key2.Enter) || KEdge(Key2.Space) || (padA && !padAPrev);
-        Cancel = KEdge(Key2.Esc) || (padB && !padBPrev);
-        Clear = KEdge(Key2.Delete) || KEdge(Key2.Back) || (padX && !padXPrev);
+        Cancel = KEdge(Key2.Esc) || (padB && !padBPrev) || TouchUi.Tapped("back");
+        Clear = KEdge(Key2.Delete) || KEdge(Key2.Back) || (padX && !padXPrev) || TouchUi.Tapped("del");
         padAPrev = padA; padBPrev = padB; padXPrev = padX; padYPrev = padY;
 
         // menu navigation with auto-repeat

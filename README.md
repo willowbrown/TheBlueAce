@@ -98,3 +98,7 @@ Game page: https://wilbrown.net/theblueace/
 
 To rebuild the installer: build the Windows player (*The Blue Ace -> Build Windows player*), then run
 `iscc installer\TheBlueAce.iss /DSourceDir=<build folder>` (needs [Inno Setup 6](https://jrsoftware.org/isinfo.php)).
+
+## Android (phones and tablets)
+
+A sideloadable build is made with **The Blue Ace > Build Android APK...** in the Unity editor (or `-executeMethod ProjectSetup.BuildAndroidCli`). On a touch screen the game shows a steering stick (drag anywhere on the left half), buttons for climb, dive, fire, bomb and pause on the right, and a tap-friendly pilot name keyboard. Install with `adb install TheBlueAce.apk` after turning on USB debugging.

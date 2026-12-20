@@ -54,6 +54,7 @@ public partial class Game
     List<PilotStats> pCache = new List<PilotStats>();
     const string Letters = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-";
     const int PilotRows = 6;
+    const string TouchKeys = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-";
 
     void RebuildPilotCache()
     {
@@ -93,6 +94,12 @@ public partial class Game
 
         if (nameEntry)
         {
+            if (TouchUi.Enabled)                          // on-screen keyboard
+            {
+                foreach (char kc in TouchKeys)
+                    if (TouchUi.Tapped("k" + kc) && nameBuf.Count < Pilots.MaxName) { nameBuf.Add(kc); nameCur = nameBuf.Count - 1; }
+                if (TouchUi.Tapped("kspace") && nameBuf.Count < Pilots.MaxName) { nameBuf.Add(' '); nameCur = nameBuf.Count - 1; }
+            }
             foreach (char ch in Controls.Typed)
             {
                 char u = char.ToUpperInvariant(ch);
@@ -136,9 +143,12 @@ public partial class Game
         }
 
         int rows = Pilots.Names.Count + 1;
+        bool rowTap = false;
+        for (int r = pTop; r < Mathf.Min(rows, pTop + PilotRows); r++)
+            if (TouchUi.Tapped("row" + r)) { pSel = r; delIdx = -1; rowTap = true; }
         if (Controls.NavY != 0) { pSel = Mathf.Clamp(pSel + Controls.NavY, 0, rows - 1); delIdx = -1; ScrollToSel(); }
         if (Controls.Cancel) { state = St.Title; return; }
-        if (Controls.Confirm)
+        if (Controls.Confirm || rowTap)
         {
             if (pSel < Pilots.Names.Count) { Pilots.SignIn(Pilots.Names[pSel]); SignedIn(); }
             else BeginName();
@@ -153,7 +163,7 @@ public partial class Game
                 pMsg = "PILOT DELETED"; pMsgT = 2f;
                 if (Pilots.Names.Count == 0) BeginName();
             }
-            else { delIdx = pSel; delT = 3f; pMsg = "PRESS DELETE / X AGAIN TO REMOVE " + Pilots.Names[pSel]; pMsgT = 3f; }
+            else { delIdx = pSel; delT = 3f; pMsg = (TouchUi.Enabled ? "TAP DELETE AGAIN TO REMOVE " : "PRESS DELETE / X AGAIN TO REMOVE ") + Pilots.Names[pSel]; pMsgT = 3f; }
         }
     }
 
@@ -178,10 +188,27 @@ public partial class Game
             float cx = nameBuf.Count == 0 ? W * .5f - cw * .5f : x0 + ci * cw;
             if (blink || nameBuf.Count == 0) Ui.Box(new Rect(cx + 2, 252, cw - 4, 5), Ui.White);
             Ui.TextC(nameBuf.Count + " / " + Pilots.MaxName, 276, 16, Ui.Cyan);
+            if (TouchUi.Enabled)
+            {
+                const float pitch = 58f, kw = 54f, kh = 44f;
+                float kx0 = W * .5f - 13 * pitch * .5f + 2;
+                for (int i = 0; i < TouchKeys.Length; i++)
+                {
+                    int row = i / 13, col = i % 13;
+                    TouchUi.Button("k" + TouchKeys[i], new Rect(kx0 + col * pitch, 296 + row * 50, kw, kh), TouchKeys[i].ToString(), Ui.LBlue, 24);
+                }
+                TouchUi.Button("kspace", new Rect(kx0 + 11 * pitch, 396, kw * 2 + 4, kh), "SPACE", Ui.LBlue, 16);
+                TouchUi.Button("del", new Rect(kx0, 450, 170, 50), "DELETE", Ui.Red, 20);
+                TouchUi.Button("back", new Rect(kx0 + 190, 450, 170, 50), "BACK", Ui.Cyan, 20);
+                TouchUi.Button("ok", new Rect(kx0 + 400, 450, 354, 50), "OK", Ui.LGreen, 24);
+            }
+            else
+            {
             Ui.TextC("KEYBOARD:  TYPE YOUR NAME      ENTER  OK      BACKSPACE  DELETE", 330, 17, Ui.White);
             Ui.TextC("CONTROLLER:  UP / DOWN  CHANGE LETTER      RIGHT  NEXT LETTER", 360, 17, Ui.LGreen);
             Ui.TextC("X  DELETE LETTER      A  OK", 388, 17, Ui.LGreen);
             Ui.TextC(Pilots.Names.Count == 0 ? "ESC / B : BACK TO TITLE" : "ESC / B : BACK TO THE PILOT LIST", 430, 17, Ui.Cyan);
+            }
         }
         else
         {
@@ -191,6 +218,7 @@ public partial class Game
             {
                 float y = 168 + (r - pTop) * 46;
                 bool sel = r == pSel;
+                TouchUi.Reg("row" + r, new Rect(W * .5f - 330, y - 4, 660, 42));
                 if (sel) { Ui.Box(new Rect(W * .5f - 330, y - 4, 660, 42), new Color(.42f, .37f, .71f, .6f)); Ui.Frame(new Rect(W * .5f - 330, y - 4, 660, 42), Ui.White, 2); }
                 if (r < Pilots.Names.Count)
                 {
@@ -203,9 +231,18 @@ public partial class Game
                 else Ui.Text((sel ? "> " : "  ") + "+ NEW PILOT", new Rect(W * .5f - 316, y, 500, 34), 28, Ui.Cyan);
             }
             if (rows > PilotRows) Ui.TextC((pTop > 0 ? "^  " : "   ") + (pTop + PilotRows < rows ? "v" : " "), 168 + PilotRows * 46 - 4, 16, Ui.Grey);
+            if (TouchUi.Enabled)
+            {
+                TouchUi.Button("back", new Rect(W * .5f - 330, 470, 200, 56), "BACK", Ui.Cyan, 22);
+                if (Pilots.Names.Count > 0 && pSel < Pilots.Names.Count) TouchUi.Button("del", new Rect(W * .5f + 130, 470, 200, 56), "DELETE", Ui.Red, 22);
+                Ui.TextC("TAP A PILOT TO FLY", 436, 20, Ui.White);
+            }
+            else
+            {
             Ui.TextC("UP / DOWN  CHOOSE      ENTER / A  SELECT", 460, 17, Ui.White);
             Ui.TextC("DELETE / X  REMOVE A PILOT      ESC / B  BACK", 486, 17, Ui.LGreen);
             Ui.TextC("BEST SCORES SHOWN FOR " + M.name + " MODE", 508, 15, M.col);
+            }
         }
         if (pMsgT > 0 && pMsg.Length > 0) Ui.TextC(pMsg, 96 - 0, 18, Ui.Yellow);
     }
@@ -246,8 +283,8 @@ public partial class Game
             "LANDINGS / CRASHES", (c.landings + m.landings) + " / " + (c.crashes + m.crashes),
             "FLIGHT TIME", PilotStats.Time(c.seconds + m.seconds),
         });
-        if (((int)(T * 2)) % 2 == 0) Ui.TextC("PRESS START / P TO RESUME", 440, 22, Ui.Yellow);
-        Ui.TextC("Y / C : CONTROLLER SETUP", 474, 18, Ui.Cyan);
+        if (((int)(T * 2)) % 2 == 0) Ui.TextC(TouchUi.Enabled ? "TAP TO RESUME" : "PRESS START / P TO RESUME", 440, 22, Ui.Yellow);
+        if (!TouchUi.Enabled) Ui.TextC("Y / C : CONTROLLER SETUP", 474, 18, Ui.Cyan);
     }
 
     void DrawPanel(float x, float y, float w, float h, string title, string[] kv)
@@ -367,6 +404,7 @@ public partial class Game
             else if (flowStep == 8 && flowT > 12.5f) { flowStep = 9; Application.Quit(); }
         }
         else if (flowRun == 3) FlowFull();
+        else if (flowRun == 4) FlowTouchTick();
         else if (flowRun == 2)
         {
             if (flowStep == 0 && flowT > 1.5f) { flowStep = 1; Debug.Log("FLOW2 pilot=" + (Pilots.Cur != null ? Pilots.Cur.name : "none") + " games=" + (Pilots.Cur != null ? Pilots.Cur.games : -1) + " mode=" + M.name); FlowSnap("f5_title_after_restart"); Tap(UnityEngine.InputSystem.Key.Space); }
@@ -429,6 +467,78 @@ public partial class Game
         if (flowStep == 0 && flowT > 2f) { flowStep = 1; Debug.Log("FLOW3 start fullScreen=" + Screen.fullScreen + " " + Screen.width + "x" + Screen.height); Tap(UnityEngine.InputSystem.Key.F11); }
         else if (flowStep == 1 && flowT > 4f) { flowStep = 2; Debug.Log("FLOW3 after F11 fullScreen=" + Screen.fullScreen + " " + Screen.width + "x" + Screen.height); FlowSnap("g1_full"); Tap(UnityEngine.InputSystem.Key.F11); }
         else if (flowStep == 2 && flowT > 6f) { flowStep = 3; Debug.Log("FLOW3 after 2nd F11 fullScreen=" + Screen.fullScreen + " " + Screen.width + "x" + Screen.height); PlayerPrefs.DeleteKey("BlueAceFull"); Application.Quit(); }
+    }
+}
+#endif
+
+#if ENABLE_INPUT_SYSTEM
+/// <summary>Test mode -blueFlow4: a simulated touch screen is added to the game's own input system and tapped through the menus.</summary>
+public partial class Game
+{
+    UnityEngine.InputSystem.Touchscreen fakeTs; int fakeId = 100;
+    readonly List<KeyValuePair<float, System.Action>> script = new List<KeyValuePair<float, System.Action>>();
+    int scriptI;
+
+    Vector2 Px(float ux, float uy) { float s = Screen.height / Ui.H; return new Vector2(ux * s, Screen.height - uy * s); }
+
+    void TsEvent(int id, Vector2 uiPos, UnityEngine.InputSystem.TouchPhase ph)
+    {
+        var st = new UnityEngine.InputSystem.LowLevel.TouchState
+        {
+            touchId = id, phase = ph, position = Px(uiPos.x, uiPos.y),
+            pressure = ph == UnityEngine.InputSystem.TouchPhase.Ended ? 0f : 1f
+        };
+        UnityEngine.InputSystem.InputSystem.QueueStateEvent(fakeTs, st);
+    }
+    void Finger(int id, float x, float y, UnityEngine.InputSystem.TouchPhase ph) { TsEvent(id, new Vector2(x, y), ph); }
+    void TapAt(float x, float y)
+    {
+        int id = fakeId++;
+        Finger(id, x, y, UnityEngine.InputSystem.TouchPhase.Began);
+        pendingUp.Add(new KeyValuePair<float, System.Action>(flowT + .15f, () => Finger(id, x, y, UnityEngine.InputSystem.TouchPhase.Ended)));
+    }
+    readonly List<KeyValuePair<float, System.Action>> pendingUp = new List<KeyValuePair<float, System.Action>>();
+
+    Vector2 KeyCenter(char c)
+    {
+        int i = TouchKeys.IndexOf(c); float kx0 = Ui.W * .5f - 13 * 58f * .5f + 2;
+        return new Vector2(kx0 + (i % 13) * 58f + 27, 296 + (i / 13) * 50 + 22);
+    }
+
+    void FlowTouchInit()
+    {
+        TouchUi.Force = true; TouchUi.Enabled = true;
+        fakeTs = UnityEngine.InputSystem.InputSystem.AddDevice<UnityEngine.InputSystem.Touchscreen>();
+        float t = 1.5f; var s = script;
+        void At(float dt, System.Action a) { t += dt; s.Add(new KeyValuePair<float, System.Action>(t, a)); }
+        float W() { return Ui.W; }
+        At(0, () => FlowSnap("t1_title_touch"));
+        At(.8f, () => TapAt(W() * .5f, 480));                                         // tap anywhere: enter your name
+        At(1.2f, () => { Debug.Log("FLOW4 state=" + state + " nameEntry=" + nameEntry); FlowSnap("t2_keyboard"); });
+        foreach (char c in "ACE") { char cc = c; At(.4f, () => { var p = KeyCenter(cc); TapAt(p.x, p.y); }); }
+        At(.6f, () => { Debug.Log("FLOW4 name so far=" + new string(nameBuf.ToArray())); FlowSnap("t3_typed"); });
+        At(.2f, () => TapAt(W() * .5f - 13 * 58f * .5f + 2 + 400 + 170, 475));         // OK
+        At(.8f, () => { Debug.Log("FLOW4 after OK state=" + state + " pilot=" + (Pilots.Cur != null ? Pilots.Cur.name : "none")); });
+        At(.2f, () => TapAt(W() * .5f + 200, 435));                                    // mode right
+        At(.6f, () => { Debug.Log("FLOW4 mode=" + M.name); FlowSnap("t4_title_signed_in"); });
+        At(.2f, () => TapAt(W() * .5f, 482));                                          // play
+        At(2.5f, () => Debug.Log("FLOW4 state=" + state));
+        At(0, () => Finger(900, 180, 330, UnityEngine.InputSystem.TouchPhase.Began));  // stick down
+        At(.2f, () => Finger(900, 180, 280, UnityEngine.InputSystem.TouchPhase.Moved));
+        At(0, () => Finger(901, W() - 80, 480, UnityEngine.InputSystem.TouchPhase.Began));   // fire (near x of the fire button)
+        At(.5f, () => { Debug.Log("FLOW4 Move=" + Controls.Move + " Fire=" + Controls.Fire + " ammo=" + Mathf.FloorToInt(ammo)); FlowSnap("t5_flying"); });
+        At(.1f, () => { Finger(900, 180, 280, UnityEngine.InputSystem.TouchPhase.Ended); Finger(901, W() - 80, 480, UnityEngine.InputSystem.TouchPhase.Ended); });
+        At(.4f, () => TapAt(W() - 45, 33));                                            // pause button
+        At(.6f, () => { Debug.Log("FLOW4 paused=" + paused); FlowSnap("t6_pause"); });
+        At(.2f, () => TapAt(W() * .5f, 300));                                          // tap resumes
+        At(.6f, () => Debug.Log("FLOW4 paused after tap=" + paused));
+        At(.2f, () => { if (Pilots.Cur != null) Pilots.Delete(Pilots.Cur.name); PlayerPrefs.DeleteKey("BlueAceMode"); PlayerPrefs.Save(); Debug.Log("FLOW4 cleaned, pilots=" + Pilots.Names.Count); Application.Quit(); });
+    }
+
+    void FlowTouchTick()
+    {
+        for (int i = pendingUp.Count - 1; i >= 0; i--) if (flowT >= pendingUp[i].Key) { pendingUp[i].Value(); pendingUp.RemoveAt(i); }
+        while (scriptI < script.Count && flowT >= script[scriptI].Key) { script[scriptI].Value(); scriptI++; }
     }
 }
 #endif

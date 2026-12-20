@@ -171,6 +171,57 @@ public static class ProjectSetup
         EditorApplication.Exit(result == BuildResult.Succeeded ? 0 : 1);
     }
 
+    // ---- Android: Unity.exe -batchmode -projectPath . -executeMethod ProjectSetup.BuildAndroidCli -blueOut <folder> [-blueAbi arm64|both]
+    [MenuItem("The Blue Ace/Build Android APK...")]
+    static void BuildAndroidMenu()
+    {
+        string dir = EditorUtility.SaveFolderPanel("Choose a folder for the APK", "", "");
+        if (string.IsNullOrEmpty(dir)) return;
+        var result = BuildAndroid(dir, false);
+        if (result == BuildResult.Succeeded) EditorUtility.RevealInFinder(dir);
+    }
+
+    public static void BuildAndroidCli()
+    {
+        string dir = Arg("-blueOut");
+        if (string.IsNullOrEmpty(dir)) { Debug.LogError("Pass -blueOut <folder>"); EditorApplication.Exit(2); return; }
+        var result = BuildAndroid(dir, Arg("-blueAbi") == "both");
+        Debug.Log("BUILD RESULT: " + result);
+        EditorApplication.Exit(result == BuildResult.Succeeded ? 0 : 1);
+    }
+
+    static BuildResult BuildAndroid(string dir, bool alsoX86)
+    {
+        PrepareBuild();
+        var nbt = UnityEditor.Build.NamedBuildTarget.Android;
+        PlayerSettings.SetScriptingBackend(nbt, ScriptingImplementation.IL2CPP);          // required for 64-bit ARM
+        PlayerSettings.Android.targetArchitectures = alsoX86 ? (AndroidArchitecture.ARM64 | AndroidArchitecture.X86_64) : AndroidArchitecture.ARM64;
+        PlayerSettings.SetApplicationIdentifier(nbt, "net.wilbrown.theblueace");
+        PlayerSettings.bundleVersion = "1.1";
+        PlayerSettings.Android.bundleVersionCode = 2;
+        PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel26;
+        PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;          // landscape only, either way up
+        PlayerSettings.allowedAutorotateToPortrait = false;
+        PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
+        PlayerSettings.allowedAutorotateToLandscapeLeft = true;
+        PlayerSettings.allowedAutorotateToLandscapeRight = true;
+        PlayerSettings.Android.startInFullscreen = true;
+        try { PlayerSettings.Android.renderOutsideSafeArea = false; } catch (System.Exception) { }   // keep clear of notches
+        PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, true);
+        EditorUserBuildSettings.buildAppBundle = false;                                   // a plain .apk that can be sideloaded
+        EditorUserBuildSettings.development = false;
+        Directory.CreateDirectory(dir);
+        var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+        {
+            scenes = new[] { ScenePath },
+            locationPathName = Path.Combine(dir, "TheBlueAce.apk"),
+            target = BuildTarget.Android,
+            targetGroup = BuildTargetGroup.Android,
+            options = BuildOptions.None
+        });
+        return report.summary.result;
+    }
+
     /// <summary>Sets Active Input Handling to Both without restarting (for command-line use).</summary>
     public static void EnableInputCli()
     {
